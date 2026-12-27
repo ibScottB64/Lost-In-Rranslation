@@ -123,10 +123,6 @@
           </div>
         </div>
       </div>
-
-      <button id="btn-show-rules" class="w-full text-xs text-slate-400 hover:text-sky-300 underline pt-1">
-        Firebase Rules & Setup Reference
-      </button>
     </div>
   </section>
 
@@ -359,25 +355,6 @@
     </div>
   </section>
 
-  <!-- RULES MODAL -->
-  <div id="rules-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-3">
-      <h3 class="text-lg font-bold text-sky-400">Firebase Realtime Database Rules</h3>
-      <p class="text-xs text-slate-300">Paste these into Firebase Console → Realtime Database → Rules:</p>
-      <pre class="bg-slate-950 text-emerald-300 text-xs p-3 rounded-xl overflow-x-auto font-mono">{
-  "rules": {
-    "rooms": {
-      "$roomCode": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      }
-    }
-  }
-}</pre>
-      <button id="btn-close-rules" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Close</button>
-    </div>
-  </div>
-
 <script>
 // === YOUR FIREBASE CONFIGURATION ===
 const FIREBASE_CONFIG = {
@@ -400,19 +377,26 @@ const PROMPTS = {
   easy: [
     "Banana", "Toaster", "Skateboard", "Rainbow", "Snowman", "Pizza", "Penguin", "Balloon",
     "Sunflowers", "Toothbrush", "Campfire", "Cactus", "Hammer", "Telescope", "Pirate Ship",
-    "Butterfly", "Volcano", "Ice Cream Cone", "Bicycle", "Kangaroo", "Alarm Clock", "Umbrella"
+    "Butterfly", "Volcano", "Ice Cream Cone", "Bicycle", "Kangaroo", "Alarm Clock", "Umbrella",
+    "Apple", "Guitar", "Lighthouse", "Octopus", "Cupcake", "Sailboat", "Snowflake", "Crown",
+    "Castle", "Robot", "Anchor", "Sunglasses", "Pineapple", "Owl", "Rocket", "Key",
+    "Frog", "Donut", "Ladder", "Mushroom", "Scissors", "Cowboy Hat", "Pretzel", "Turtle",
+    "Magnet", "Beach Ball", "Candle", "Snail"
   ],
   medium: [
     "Sleeping Dinosaur", "Ninja Chef", "Surfing Cat", "Broken Escalator", "Astronaut Gardening",
     "Haunted Toaster", "Flamingo Taxi", "T-Rex Playing Piano", "Robot Vacuum", "Traffic Jam",
     "Sandcastle Contest", "Flying Car", "Penguin Waiter", "Spaghetti Tornado", "Ghost Barber",
-    "Alien Tourists", "Clown Car", "Submarine Picnic", "Pillow Fight", "Lawnmower Race"
+    "Alien Tourists", "Clown Car", "Submarine Picnic", "Pillow Fight", "Lawnmower Race",
+    "Pirate Dentist", "Wizard Commute", "Zombie Librarian", "Squirrel Heist", "Viking Karaoke",
+    "Time-Traveling Dog", "Octopus DJ", "Sleepy Dragon"
   ],
   hard: [
     "Deja Vu", "Procrastination", "Awkward Silence", "Monday Morning", "Wi-Fi Outage",
     "Time Travel Glitch", "Overthinking", "Tax Refund", "Jet Lag", "Plot Twist",
     "Invisible Fence", "Brain Freeze", "Parallel Universe", "Midnight Snack", "Lost Password",
-    "Autocorrect Fail", "Elevator Music", "Existential Duck", "Expired Coupon", "Nostalgia"
+    "Autocorrect Fail", "Elevator Music", "Existential Duck", "Expired Coupon", "Nostalgia",
+    "Secondhand Embarrassment", "Sunday Scaries", "Unspoken Rule", "Buyer's Remorse"
   ]
 };
 
@@ -707,9 +691,6 @@ auth.onAuthStateChanged(user => {
 });
 
 // === ROOM ACTIONS ===
-document.getElementById("btn-show-rules").onclick = () => document.getElementById("rules-modal").classList.remove("hidden");
-document.getElementById("btn-close-rules").onclick = () => document.getElementById("rules-modal").classList.add("hidden");
-
 document.getElementById("btn-create").onclick = async () => {
   if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
   myName = (document.getElementById("input-name").value.trim() || "Host").slice(0, 16);
