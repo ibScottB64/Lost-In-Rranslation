@@ -84,22 +84,39 @@
             class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
         </div>
 
-        <button id="btn-create" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] font-bold text-slate-950 transition">
-          Host New Game
-        </button>
-
-        <div class="flex items-center gap-3 text-slate-500 text-xs">
-          <div class="h-px flex-1 bg-slate-700"></div>
-          <span>OR JOIN WITH CODE</span>
-          <div class="h-px flex-1 bg-slate-700"></div>
+        <!-- Invited via QR / ?room=CODE -->
+        <div id="invite-join-block" class="hidden space-y-2">
+          <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-sky-500/40 text-sm">
+            <span class="text-slate-400">Joining Room</span>
+            <span id="invite-room-badge" class="font-mono font-black tracking-widest text-amber-400 text-base">----</span>
+          </div>
+          <button id="btn-invite-join" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 transition">
+            Join Game
+          </button>
+          <button id="btn-switch-to-host" type="button" class="w-full text-xs text-slate-400 hover:text-sky-300 pt-1">
+            Host a new game instead
+          </button>
         </div>
 
-        <div class="flex gap-2">
-          <input id="input-code" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters"
-            class="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white text-center font-mono text-lg tracking-widest uppercase placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-          <button id="btn-join" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 transition">
-            Join
+        <!-- Standard Host / Manual Join -->
+        <div id="standard-home-block" class="space-y-3">
+          <button id="btn-create" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] font-bold text-slate-950 transition">
+            Host New Game
           </button>
+
+          <div class="flex items-center gap-3 text-slate-500 text-xs">
+            <div class="h-px flex-1 bg-slate-700"></div>
+            <span>OR JOIN WITH CODE</span>
+            <div class="h-px flex-1 bg-slate-700"></div>
+          </div>
+
+          <div class="flex items-stretch gap-2 min-w-0">
+            <input id="input-code" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters"
+              class="w-28 shrink-0 px-3 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white text-center font-mono text-base tracking-widest uppercase placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            <button id="btn-join" class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 whitespace-nowrap transition">
+              Join
+            </button>
+          </div>
         </div>
       </div>
 
@@ -195,15 +212,15 @@
 
   <!-- SCREEN 4: DRAW (FULL-SCREEN CANVAS) -->
   <section id="screen-draw" class="screen bg-slate-900">
-    <!-- Compact Top Bar -->
-    <div class="flex items-center justify-between px-3 py-2 bg-slate-800 border-b border-slate-700 gap-2 shrink-0">
-      <div class="min-w-0">
-        <span class="text-[10px] uppercase tracking-wider text-slate-400 block leading-none">Draw this</span>
-        <span id="draw-target-word" class="font-bold text-amber-300 text-base truncate block">...</span>
+    <!-- Prominent Draw Header -->
+    <div class="flex items-center justify-between px-3 py-2.5 bg-slate-800 border-b border-slate-700 gap-3 shrink-0">
+      <div class="min-w-0 flex-1 bg-slate-900/90 border border-amber-400/50 rounded-xl px-3 py-1.5">
+        <span class="text-[10px] uppercase tracking-widest text-amber-200/80 block leading-none mb-0.5">Draw This</span>
+        <span id="draw-target-word" class="font-black text-amber-300 text-xl sm:text-2xl leading-tight truncate block">...</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <span id="draw-timer" class="font-mono text-xl font-black text-sky-400 w-9 text-right">60</span>
-        <button id="btn-draw-done" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+        <button id="btn-draw-done" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
           Done
         </button>
       </div>
@@ -484,9 +501,16 @@ function drawChoices(difficulty) {
   return pool.slice(0, 3);
 }
 
-// === CANVAS RENDERING (NORMALIZED 0..1 COORDINATES) ===
+// === CANVAS RENDERING (ASPECT-RATIO-SAFE SQUARE NORMALIZATION) ===
 const drawCanvas = document.getElementById("draw-canvas");
 const drawCtx = drawCanvas.getContext("2d");
+
+function getSquareViewport(w, h) {
+  const size = Math.min(w, h);
+  const offsetX = (w - size) / 2;
+  const offsetY = (h - size) / 2;
+  return { size, offsetX, offsetY };
+}
 
 function resizeDrawCanvas() {
   const wrap = document.getElementById("canvas-wrap");
@@ -505,7 +529,9 @@ function renderStrokes(ctx, w, h, strokeList) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const scale = Math.min(w, h) / 400;
+  const { size, offsetX, offsetY } = getSquareViewport(w, h);
+  const scale = size / 400;
+
   for (const s of (strokeList || [])) {
     if (!s.pts || s.pts.length === 0) continue;
     ctx.beginPath();
@@ -518,12 +544,16 @@ function renderStrokes(ctx, w, h, strokeList) {
     }
     ctx.lineWidth = (s.size || 6) * scale;
     const p0 = s.pts[0];
-    ctx.moveTo(p0[0] * w, p0[1] * h);
+    const x0 = offsetX + p0[0] * size;
+    const y0 = offsetY + p0[1] * size;
+    ctx.moveTo(x0, y0);
     if (s.pts.length === 1) {
-      ctx.lineTo(p0[0] * w + 0.1, p0[1] * h + 0.1);
+      ctx.lineTo(x0 + 0.1, y0 + 0.1);
     } else {
       for (let i = 1; i < s.pts.length; i++) {
-        ctx.lineTo(s.pts[i][0] * w, s.pts[i][1] * h);
+        const px = offsetX + s.pts[i][0] * size;
+        const py = offsetY + s.pts[i][1] * size;
+        ctx.lineTo(px, py);
       }
     }
     ctx.stroke();
@@ -533,10 +563,10 @@ function renderStrokes(ctx, w, h, strokeList) {
 
 function getNormPoint(e) {
   const rect = drawCanvas.getBoundingClientRect();
-  return [
-    Number(((e.clientX - rect.left) / rect.width).toFixed(4)),
-    Number(((e.clientY - rect.top) / rect.height).toFixed(4))
-  ];
+  const { size, offsetX, offsetY } = getSquareViewport(rect.width, rect.height);
+  const x = (e.clientX - rect.left - offsetX) / size;
+  const y = (e.clientY - rect.top - offsetY) / size;
+  return [Number(x.toFixed(4)), Number(y.toFixed(4))];
 }
 
 drawCanvas.addEventListener("pointerdown", (e) => {
@@ -612,9 +642,18 @@ document.getElementById("btn-clear").addEventListener("click", () => {
 
 // === AUTH & URL INIT ===
 const params = new URLSearchParams(window.location.search);
-if (params.get("room")) {
-  document.getElementById("input-code").value = params.get("room").toUpperCase().slice(0, 4);
+const invitedRoom = (params.get("room") || "").toUpperCase().slice(0, 4);
+if (invitedRoom.length === 4) {
+  document.getElementById("input-code").value = invitedRoom;
+  document.getElementById("invite-room-badge").textContent = invitedRoom;
+  document.getElementById("invite-join-block").classList.remove("hidden");
+  document.getElementById("standard-home-block").classList.add("hidden");
 }
+
+document.getElementById("btn-switch-to-host").onclick = () => {
+  document.getElementById("invite-join-block").classList.add("hidden");
+  document.getElementById("standard-home-block").classList.remove("hidden");
+};
 
 auth.signInAnonymously().catch(err => showBanner("Auth error: " + err.message));
 auth.onAuthStateChanged(user => {
@@ -641,10 +680,10 @@ document.getElementById("btn-create").onclick = async () => {
   attachRoomListeners();
 };
 
-document.getElementById("btn-join").onclick = async () => {
+async function joinRoomByCode(rawCode) {
   if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
   myName = (document.getElementById("input-name").value.trim() || "Player").slice(0, 16);
-  const code = document.getElementById("input-code").value.trim().toUpperCase();
+  const code = (rawCode || "").trim().toUpperCase();
   if (code.length !== 4) return showBanner("Enter a 4-letter room code.");
   const snap = await db.ref(`rooms/${code}`).once("value");
   if (!snap.exists()) return showBanner("Room not found.");
@@ -652,7 +691,10 @@ document.getElementById("btn-join").onclick = async () => {
   roomRef = db.ref(`rooms/${code}`);
   await roomRef.child(`players/${uid}`).set({ name: myName, joinedAt: Date.now() });
   attachRoomListeners();
-};
+}
+
+document.getElementById("btn-join").onclick = () => joinRoomByCode(document.getElementById("input-code").value);
+document.getElementById("btn-invite-join").onclick = () => joinRoomByCode(invitedRoom);
 
 document.getElementById("btn-leave-lobby").onclick = async () => {
   if (roomRef && uid) {
@@ -679,7 +721,6 @@ document.getElementById("btn-start-game").onclick = async () => {
   const timerSec = roomData.settings?.timerSec || 60;
   const newRoundId = (roomData.roundId || 0) + 1;
 
-  // Reset prompts/books and set fresh roundId so every client (including host) draws fresh prompt cards
   await roomRef.update({
     phase: "prompt",
     roundId: newRoundId,
@@ -817,7 +858,6 @@ function attachRoomListeners() {
     if (!data) return;
     roomData = data;
 
-    // Auto-join check if we were in lobby
     if (data.phase === "lobby") {
       resetDrawingTools();
       localSubmitted = false;
@@ -837,7 +877,6 @@ function attachRoomListeners() {
       lastBeepSec = null;
 
       if (data.phase === "prompt") {
-        // Fresh prompt card generated immediately for everyone including host
         localPromptSeed = data.roundId;
         localPromptChoices = drawChoices(data.settings?.difficulty || "mixed");
         document.getElementById("prompt-locked-msg").classList.add("hidden");
@@ -850,7 +889,6 @@ function attachRoomListeners() {
         const { bookOwnerId, step } = getMyAssignment();
         const prevEntry = data.books?.[bookOwnerId]?.entries?.[step - 1];
         if (step % 2 === 1) {
-          // Drawing turn
           resetDrawingTools();
           strokes = [];
           document.getElementById("draw-lock-overlay").classList.add("hidden");
@@ -858,7 +896,6 @@ function attachRoomListeners() {
           showScreen("screen-draw");
           renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
         } else {
-          // Guessing turn
           document.getElementById("input-guess").value = "";
           document.getElementById("guess-locked-msg").classList.add("hidden");
           showScreen("screen-guess");
@@ -881,7 +918,6 @@ function attachRoomListeners() {
       renderReveal();
     }
 
-    // Host advances phase when all players submitted
     if (data.hostId === uid && (data.phase === "prompt" || data.phase === "play")) {
       const order = data.order || [];
       const subs = Object.keys(data.submissions || {});
