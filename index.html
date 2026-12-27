@@ -335,7 +335,10 @@
 
       <!-- Content Card -->
       <div class="flex-1 min-h-0 bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2">
-        <div id="reveal-author" class="text-xs text-slate-400 text-center"></div>
+        <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl px-3 py-2 text-center">
+          <div id="reveal-author" class="text-sm font-bold text-sky-300"></div>
+          <div id="reveal-sub-byline" class="text-xs text-slate-400 mt-0.5"></div>
+        </div>
         <div id="reveal-text-box" class="hidden flex-1 flex items-center justify-center text-center p-6">
           <p id="reveal-text" class="text-3xl font-extrabold text-amber-300 break-words"></p>
         </div>
@@ -392,6 +395,21 @@ const FIREBASE_CONFIG = {
 firebase.initializeApp(FIREBASE_CONFIG);
 const auth = firebase.auth();
 const db = firebase.database();
+
+// === STORAGE HELPERS (REMEMBERED NAME) ===
+const NAME_STORAGE_KEY = "lost_in_translation_player_name";
+function loadSavedName() {
+  try {
+    return (localStorage.getItem(NAME_STORAGE_KEY) || "").slice(0, 16);
+  } catch (e) {
+    return "";
+  }
+}
+function saveName(name) {
+  try {
+    if (name) localStorage.setItem(NAME_STORAGE_KEY, name);
+  } catch (e) {}
+}
 
 // === WORD PROMPT DECK ===
 const PROMPTS = {
@@ -692,6 +710,14 @@ document.getElementById("btn-clear").addEventListener("click", () => {
 });
 
 // === AUTH & URL INIT ===
+const nameInputEl = document.getElementById("input-name");
+const savedName = loadSavedName();
+if (savedName) nameInputEl.value = savedName;
+nameInputEl.addEventListener("change", () => {
+  const clean = nameInputEl.value.trim().slice(0, 16);
+  if (clean) saveName(clean);
+});
+
 const params = new URLSearchParams(window.location.search);
 const invitedRoom = (params.get("room") || "").toUpperCase().slice(0, 4);
 if (invitedRoom.length === 4) {
@@ -714,7 +740,8 @@ auth.onAuthStateChanged(user => {
 // === ROOM ACTIONS ===
 document.getElementById("btn-create").onclick = async () => {
   if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
-  myName = (document.getElementById("input-name").value.trim() || "Host").slice(0, 16);
+  myName = (nameInputEl.value.trim() || "Host").slice(0, 16);
+  saveName(myName);
   const code = randomRoomCode();
   roomCode = code;
   roomRef = db.ref(`rooms/${code}`);
@@ -730,7 +757,8 @@ document.getElementById("btn-create").onclick = async () => {
 
 async function joinRoomByCode(rawCode) {
   if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
-  myName = (document.getElementById("input-name").value.trim() || "Player").slice(0, 16);
+  myName = (nameInputEl.value.trim() || "Player").slice(0, 16);
+  saveName(myName);
   const code = (rawCode || "").trim().toUpperCase();
   if (code.length !== 4) return showBanner("Enter a 4-letter room code.");
   const snap = await db.ref(`rooms/${code}`).once("value");
@@ -1108,15 +1136,33 @@ function renderReveal() {
   const shownStep = (!isPresenter && audienceStep !== null) ? Math.min(audienceStep, liveStep) : liveStep;
   const maxStep = Math.max(0, order.length - 1);
 
-  document.getElementById("reveal-presenter-name").textContent = roomData.players?.[presenterId]?.name || "Player";
+  const presenterName = roomData.players?.[presenterId]?.name || "Player";
+  document.getElementById("reveal-presenter-name").textContent = presenterName;
   document.getElementById("reveal-step-label").textContent = `Step ${shownStep + 1} / ${maxStep + 1}`;
   document.getElementById("reveal-live-badge").classList.toggle("hidden", isPresenter || audienceStep === null || shownStep === liveStep);
 
-  const entry = roomData.books?.[presenterId]?.entries?.[shownStep];
+  const entries = roomData.books?.[presenterId]?.entries || {};
+  const entry = entries[shownStep];
+  const prevEntry = shownStep > 0 ? entries[shownStep - 1] : null;
   const authorName = roomData.players?.[entry?.authorId]?.name || "Unknown";
-  document.getElementById("reveal-author").textContent = entry?.type === "drawing"
-    ? `Drawn by ${authorName}`
-    : (shownStep === 0 ? `Started by ${authorName}` : `Guessed by ${authorName}`);
+  const prevAuthorName = roomData.players?.[prevEntry?.authorId]?.name || "Unknown";
+
+  const authorEl = document.getElementById("reveal-author");
+  const subBylineEl = document.getElementById("reveal-sub-byline");
+
+  if (entry?.type === "drawing") {
+    authorEl.textContent = `Drawn by ${authorName}`;
+    subBylineEl.textContent = `${presenterName}'s sketchbook · Sketch #${Math.ceil(shownStep / 2)}`;
+  } else if (shownStep === 0) {
+    authorEl.textContent = `Started by ${authorName}`;
+    subBylineEl.textContent = `${presenterName}'s sketchbook · Opening prompt`;
+  } else {
+    authorEl.textContent = `Guessed by ${authorName}`;
+    subBylineEl.textContent =
+      prevEntry?.type === "drawing"
+        ? `Interpretation of ${prevAuthorName}'s drawing`
+        : `${presenterName}'s sketchbook`;
+  }
 
   const textBox = document.getElementById("reveal-text-box");
   const canvasWrap = document.getElementById("reveal-canvas-wrap");
