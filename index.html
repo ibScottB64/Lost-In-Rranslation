@@ -349,9 +349,9 @@
         </div>
 
         <!-- Host Override / Replay -->
-        <div id="reveal-host-bar" class="hidden flex justify-between items-center pt-1">
+        <div id="reveal-host-bar" class="hidden flex justify-between items-center gap-2 pt-1">
           <button id="btn-host-skip" class="text-xs text-rose-400 hover:underline">Host: Skip Presenter</button>
-          <button id="btn-host-replay" class="hidden w-full px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm<button id="btn-host-replay" class="hidden w-full px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
+          <button id="btn-host-replay" class="hidden w-full px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
             Play Again (Back to Lobby)
           </button>
         </div>
@@ -547,7 +547,6 @@ function renderStrokes(ctx, w, h, strokeList, autoFit = true) {
   let scale, offsetX, offsetY, baseStrokeScale;
 
   if (autoFit) {
-    // Compute bounding box of all strokes so tall/wide drawings fit uniformly without distortion
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const s of list) {
       if (!s.pts) continue;
@@ -562,7 +561,6 @@ function renderStrokes(ctx, w, h, strokeList, autoFit = true) {
       ctx.restore();
       return;
     }
-    // Include at least the 0..1 square bounds if drawing is tiny, or actual bounds if larger
     const spanX = Math.max(0.25, maxX - minX);
     const spanY = Math.max(0.25, maxY - minY);
     const pad = 0.08;
