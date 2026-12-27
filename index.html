@@ -1,348 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Lost in Translation</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <!-- Firebase Compat SDKs (zero build step) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      height: 100dvh;
-      overflow-x: hidden;
-      background: #0f172a;
-      color: #f8fafc;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .screen { display: none; width: 100%; min-height: 100dvh; }
-    .screen.active { display: flex; flex-direction: column; }
-    #screen-draw.active { height: 100dvh; overflow: hidden; }
-    #canvas-wrap {
-      flex: 1 1 auto;
-      position: relative;
-      width: 100%;
-      min-height: 220px;
-      background: #ffffff;
-      touch-action: none;
-      overflow: hidden;
-    }
-    #draw-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-      cursor: crosshair;
-    }
-    #reveal-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      background: #ffffff;
-      border-radius: 0.75rem;
-    }
-    .color-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 9999px;
-      border: 2px solid #475569;
-      transition: transform 0.1s ease, border-color 0.1s ease;
-    }
-    .color-btn.selected {
-      transform: scale(1.15);
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
-    }
-    #qrcode img, #qrcode canvas { margin: 0 auto; border-radius: 8px; }
-  </style>
-</head>
-<body>
-
-  <!-- TOP LOADING / ERROR BANNER -->
-  <div id="status-banner" class="hidden fixed top-0 left-0 right-0 z-50 bg-rose-600 text-white text-sm px-4 py-2 text-center font-medium"></div>
-
-  <!-- SCREEN 1: HOME / JOIN -->
-  <section id="screen-home" class="screen active items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-5">
-      <div class="text-center space-y-1">
-        <h1 class="text-3xl font-extrabold tracking-tight text-sky-400">Lost in Translation</h1>
-        <p class="text-slate-300 text-sm">Sketch, pass, guess, and watch the meaning unravel.</p>
-      </div>
-
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Your Name</label>
-          <input id="input-name" type="text" maxlength="16" placeholder="e.g., Alex"
-            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-        </div>
-
-        <!-- Invited via QR / ?room=CODE -->
-        <div id="invite-join-block" class="hidden space-y-2">
-          <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-sky-500/40 text-sm">
-            <span class="text-slate-400">Joining Room</span>
-            <span id="invite-room-badge" class="font-mono font-black tracking-widest text-amber-400 text-base">----</span>
-          </div>
-          <button id="btn-invite-join" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 transition">
-            Join Game
-          </button>
-          <button id="btn-switch-to-host" type="button" class="w-full text-xs text-slate-400 hover:text-sky-300 pt-1">
-            Host a new game instead
-          </button>
-        </div>
-
-        <!-- Standard Host / Manual Join -->
-        <div id="standard-home-block" class="space-y-3">
-          <button id="btn-create" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] font-bold text-slate-950 transition">
-            Host New Game
-          </button>
-
-          <div class="flex items-center gap-3 text-slate-500 text-xs">
-            <div class="h-px flex-1 bg-slate-700"></div>
-            <span>OR JOIN WITH CODE</span>
-            <div class="h-px flex-1 bg-slate-700"></div>
-          </div>
-
-          <div class="flex items-stretch gap-2 min-w-0">
-            <input id="input-code" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters"
-              class="w-28 shrink-0 px-3 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white text-center font-mono text-base tracking-widest uppercase placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-            <button id="btn-join" class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 whitespace-nowrap transition">
-              Join
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <button id="btn-show-rules" class="w-full text-xs text-slate-400 hover:text-sky-300 underline pt-1">
-        Firebase Rules & Setup Reference
-      </button>
-    </div>
-  </section>
-
-  <!-- SCREEN 2: LOBBY -->
-  <section id="screen-lobby" class="screen items-center justify-center p-4">
-    <div class="w-full max-w-lg bg-slate-800/90 border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-xl font-bold text-sky-400">Lost in Translation</h2>
-          <p class="text-xs text-slate-400">Share the code or scan to join</p>
-        </div>
-        <div class="text-right">
-          <span class="text-xs text-slate-400 block">Room Code</span>
-          <span id="lobby-room-code" class="font-mono text-2xl font-black tracking-widest text-amber-400">----</span>
-        </div>
-      </div>
-
-      <div class="bg-white p-3 rounded-xl flex flex-col items-center justify-center">
-        <div id="qrcode"></div>
-        <p id="lobby-share-url" class="text-[11px] text-slate-600 mt-2 break-all text-center font-mono"></p>
-      </div>
-
-      <div>
-        <div class="flex justify-between items-center mb-2">
-          <h3 class="text-sm font-semibold text-slate-200">Players (<span id="lobby-player-count">0</span>)</h3>
-          <span class="text-xs text-slate-400">Ring order randomizes each round</span>
-        </div>
-        <ul id="lobby-players" class="grid grid-cols-2 gap-2 text-sm"></ul>
-      </div>
-
-      <!-- Host Settings -->
-      <div id="host-controls" class="hidden space-y-3 border-t border-slate-700 pt-3">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Difficulty</label>
-            <select id="select-difficulty" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
-              <option value="mixed">Mixed</option>
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Timer (sec)</label>
-            <select id="select-timer" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
-              <option value="45">45s</option>
-              <option value="60" selected>60s</option>
-              <option value="90">90s</option>
-              <option value="120">120s</option>
-            </select>
-          </div>
-        </div>
-        <button id="btn-start-game" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 font-bold text-slate-950 transition">
-          Start Game
-        </button>
-      </div>
-
-      <div id="guest-waiting-msg" class="text-center text-sm text-slate-300 py-2">
-        Waiting for the host to start the game…
-      </div>
-
-      <button id="btn-leave-lobby" class="w-full py-2 text-xs text-slate-400 hover:text-rose-400">
-        Leave Room
-      </button>
-    </div>
-  </section>
-
-  <!-- SCREEN 3: PROMPT PICK -->
-  <section id="screen-prompt" class="screen items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-bold text-sky-400">Pick Your Secret Prompt</h2>
-        <span id="prompt-timer" class="font-mono text-lg font-bold text-amber-400">60</span>
-      </div>
-      <p class="text-xs text-slate-300">Choose one word or phrase to start your sketchbook. It will be drawn by the next player!</p>
-      <div id="prompt-choices" class="space-y-2.5"></div>
-      <div class="flex gap-2 pt-2">
-        <button id="btn-reroll" class="flex-1 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
-          Reroll Cards
-        </button>
-      </div>
-      <div id="prompt-locked-msg" class="hidden text-center text-emerald-400 font-semibold text-sm pt-2">
-        Prompt locked in! Waiting for others…
-      </div>
-    </div>
-  </section>
-
-  <!-- SCREEN 4: DRAW (FULL-SCREEN CANVAS) -->
-  <section id="screen-draw" class="screen bg-slate-900">
-    <!-- Prominent Draw Header -->
-    <div class="flex items-center justify-between px-3 py-2.5 bg-slate-800 border-b border-slate-700 gap-3 shrink-0">
-      <div class="min-w-0 flex-1 bg-slate-900/90 border border-amber-400/50 rounded-xl px-3 py-1.5">
-        <span class="text-[10px] uppercase tracking-widest text-amber-200/80 block leading-none mb-0.5">Draw This</span>
-        <span id="draw-target-word" class="font-black text-amber-300 text-xl sm:text-2xl leading-tight truncate block">...</span>
-      </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span id="draw-timer" class="font-mono text-xl font-black text-sky-400 w-9 text-right">60</span>
-        <button id="btn-draw-done" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
-          Done
-        </button>
-      </div>
-    </div>
-
-    <!-- Maximized Drawing Area -->
-    <div id="canvas-wrap">
-      <canvas id="draw-canvas"></canvas>
-      <div id="draw-lock-overlay" class="hidden absolute inset-0 bg-slate-950/75 flex items-center justify-center text-center p-4">
-        <div>
-          <p class="text-xl font-bold text-emerald-400">Drawing Locked!</p>
-          <p class="text-sm text-slate-300 mt-1">Transferring sketchbook soon…</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Compact Bottom Toolbar -->
-    <div class="bg-slate-800 border-t border-slate-700 px-2 py-2 shrink-0 space-y-2">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div id="color-palette" class="flex items-center gap-1.5">
-          <button class="color-btn selected" data-color="#000000" style="background:#000000" title="Black"></button>
-          <button class="color-btn" data-color="#ffffff" style="background:#ffffff" title="White"></button>
-          <button class="color-btn" data-color="#ef4444" style="background:#ef4444" title="Red"></button>
-          <button class="color-btn" data-color="#3b82f6" style="background:#3b82f6" title="Blue"></button>
-          <button class="color-btn" data-color="#22c55e" style="background:#22c55e" title="Green"></button>
-          <button class="color-btn" data-color="#eab308" style="background:#eab308" title="Yellow"></button>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button id="btn-tool-eraser" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600">
-            Eraser
-          </button>
-          <button id="btn-undo" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600">
-            Undo
-          </button>
-          <button id="btn-clear" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600 text-rose-300">
-            Clear
-          </button>
-        </div>
-      </div>
-      <div class="flex items-center gap-2 px-1">
-        <span class="text-[11px] text-slate-400">Size</span>
-        <input id="brush-size" type="range" min="2" max="28" value="6" class="flex-1 accent-sky-400" />
-        <span id="brush-size-label" class="text-[11px] font-mono text-slate-300 w-6 text-right">6</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- SCREEN 5: GUESS -->
-  <section id="screen-guess" class="screen items-center justify-between p-3 bg-slate-900" style="height:100dvh;">
-    <div class="w-full max-w-xl flex items-center justify-between shrink-0 pb-2">
-      <span class="text-sm font-bold text-sky-400">What is this drawing?</span>
-      <span id="guess-timer" class="font-mono text-xl font-black text-amber-400">60</span>
-    </div>
-
-    <div class="w-full max-w-xl flex-1 min-h-0 bg-white rounded-xl overflow-hidden shadow-lg relative">
-      <canvas id="guess-canvas" class="w-full h-full block"></canvas>
-    </div>
-
-    <div class="w-full max-w-xl shrink-0 pt-3 flex gap-2">
-      <input id="input-guess" type="text" maxlength="60" placeholder="Type your best guess…"
-        class="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400" />
-      <button id="btn-guess-done" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950">
-        Lock In
-      </button>
-    </div>
-    <p id="guess-locked-msg" class="hidden text-emerald-400 text-xs font-semibold pt-2">Guess locked in! Waiting for others…</p>
-  </section>
-
-  <!-- SCREEN 6: TRANSITION / TRANSFERRING -->
-  <section id="screen-transition" class="screen items-center justify-center p-6 text-center">
-    <div class="space-y-4">
-      <div class="w-14 h-14 border-4 border-sky-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
-      <h2 id="transition-title" class="text-2xl font-bold text-sky-400">Transferring sketchbook…</h2>
-      <p id="transition-subtitle" class="text-slate-300 text-sm">Pass it along mentally—new page incoming!</p>
-    </div>
-  </section>
-
-  <!-- SCREEN 7: REVEAL / PRESENTER MODE -->
-  <section id="screen-reveal" class="screen p-3 bg-slate-900 items-center" style="height:100dvh;">
-    <div class="w-full max-w-xl flex flex-col h-full gap-2">
-      <div class="flex items-center justify-between shrink-0">
-        <div>
-          <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Presenter</span>
-          <span id="reveal-presenter-name" class="font-bold text-sky-400 text-base">...</span>
-        </div>
-        <div class="text-right">
-          <span id="reveal-step-label" class="text-xs font-mono text-amber-300">Step 1 / 1</span>
-          <span id="reveal-live-badge" class="hidden ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-bold">Viewing Earlier</span>
-        </div>
-      </div>
-
-      <!-- Content Card -->
-      <div class="flex-1 min-h-0 bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2">
-        <div id="reveal-author" class="text-xs text-slate-400 text-center"></div>
-        <div id="reveal-text-box" class="hidden flex-1 flex items-center justify-center text-center p-6">
-          <p id="reveal-text" class="text-3xl font-extrabold text-amber-300 break-words"></p>
-        </div>
-        <div id="reveal-canvas-wrap" class="hidden flex-1 min-h-0 w-full relative">
-          <canvas id="reveal-canvas"></canvas>
-        </div>
-      </div>
-
-      <!-- Controls -->
-      <div class="shrink-0 space-y-2 pb-1">
-        <!-- Presenter Controls -->
-        <div id="presenter-controls" class="hidden flex gap-2">
-          <button id="btn-rev-prev" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">◀ Back</button>
-          <button id="btn-rev-next" class="flex-1 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Reveal Next ▶</button>
-          <button id="btn-rev-finish" class="hidden flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">Finish & Pass</button>
-        </div>
-
-        <!-- Audience Peek-Back Controls -->
-        <div id="audience-controls" class="hidden flex gap-2">
-          <button id="btn-aud-prev" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">◀ Peek Back</button>
-          <button id="btn-aud-next" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">Forward ▶</button>
-          <button id="btn-aud-live" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">Jump to Live</button>
-        </div>
-
-        <!-- Host Override / Replay -->
-        <div id="reveal-host-bar" class="hidden flex justify-between items-center pt-1">
-          <button id="btn-host-skip" class="text-xs text-rose-400 hover:underline">Host: Skip Presenter</button>
-          <button id="btn-host-replay" class="hidden px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">
+<button id="btn-host-replay" class="hidden w-full px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
             Play Again (Back to Lobby)
           </button>
         </div>
@@ -501,7 +157,7 @@ function drawChoices(difficulty) {
   return pool.slice(0, 3);
 }
 
-// === CANVAS RENDERING (ASPECT-RATIO-SAFE SQUARE NORMALIZATION) ===
+// === CANVAS RENDERING (BOUNDING-BOX AUTO-FIT, NO DISTORTION OR CLIPPING) ===
 const drawCanvas = document.getElementById("draw-canvas");
 const drawCtx = drawCanvas.getContext("2d");
 
@@ -519,20 +175,61 @@ function resizeDrawCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   drawCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
   drawCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
-  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
 }
 
-function renderStrokes(ctx, w, h, strokeList) {
+function renderStrokes(ctx, w, h, strokeList, autoFit = true) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const { size, offsetX, offsetY } = getSquareViewport(w, h);
-  const scale = size / 400;
+  const list = strokeList || [];
+  if (list.length === 0) {
+    ctx.restore();
+    return;
+  }
 
-  for (const s of (strokeList || [])) {
+  let scale, offsetX, offsetY, baseStrokeScale;
+
+  if (autoFit) {
+    // Compute bounding box of all strokes so tall/wide drawings fit uniformly without distortion
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const s of list) {
+      if (!s.pts) continue;
+      for (const p of s.pts) {
+        if (p[0] < minX) minX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] > maxY) maxY = p[1];
+      }
+    }
+    if (!isFinite(minX)) {
+      ctx.restore();
+      return;
+    }
+    // Include at least the 0..1 square bounds if drawing is tiny, or actual bounds if larger
+    const spanX = Math.max(0.25, maxX - minX);
+    const spanY = Math.max(0.25, maxY - minY);
+    const pad = 0.08;
+    const availW = w * (1 - pad * 2);
+    const availH = h * (1 - pad * 2);
+    scale = Math.min(availW / spanX, availH / spanY);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    offsetX = w / 2 - cx * scale;
+    offsetY = h / 2 - cy * scale;
+    baseStrokeScale = Math.min(w, h) / 400;
+  } else {
+    const vp = getSquareViewport(w, h);
+    scale = vp.size;
+    offsetX = vp.offsetX;
+    offsetY = vp.offsetY;
+    baseStrokeScale = vp.size / 400;
+  }
+
+  for (const s of list) {
     if (!s.pts || s.pts.length === 0) continue;
     ctx.beginPath();
     if (s.color === "eraser") {
@@ -542,18 +239,16 @@ function renderStrokes(ctx, w, h, strokeList) {
       ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = s.color || "#000000";
     }
-    ctx.lineWidth = (s.size || 6) * scale;
+    ctx.lineWidth = (s.size || 6) * baseStrokeScale;
     const p0 = s.pts[0];
-    const x0 = offsetX + p0[0] * size;
-    const y0 = offsetY + p0[1] * size;
+    const x0 = offsetX + p0[0] * scale;
+    const y0 = offsetY + p0[1] * scale;
     ctx.moveTo(x0, y0);
     if (s.pts.length === 1) {
       ctx.lineTo(x0 + 0.1, y0 + 0.1);
     } else {
       for (let i = 1; i < s.pts.length; i++) {
-        const px = offsetX + s.pts[i][0] * size;
-        const py = offsetY + s.pts[i][1] * size;
-        ctx.lineTo(px, py);
+        ctx.lineTo(offsetX + s.pts[i][0] * scale, offsetY + s.pts[i][1] * scale);
       }
     }
     ctx.stroke();
@@ -579,13 +274,13 @@ drawCanvas.addEventListener("pointerdown", (e) => {
     pts: [getNormPoint(e)]
   };
   strokes.push(currentStroke);
-  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
 });
 
 drawCanvas.addEventListener("pointermove", (e) => {
   if (!isDrawing || !currentStroke) return;
   currentStroke.pts.push(getNormPoint(e));
-  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
 });
 
 function endStroke() {
@@ -631,13 +326,13 @@ document.getElementById("brush-size").addEventListener("input", (e) => {
 document.getElementById("btn-undo").addEventListener("click", () => {
   if (localSubmitted) return;
   strokes.pop();
-  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
 });
 
 document.getElementById("btn-clear").addEventListener("click", () => {
   if (localSubmitted) return;
   strokes = [];
-  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
 });
 
 // === AUTH & URL INIT ===
@@ -822,12 +517,14 @@ document.getElementById("btn-host-skip").onclick = () => document.getElementById
 document.getElementById("btn-aud-prev").onclick = () => {
   const live = roomData?.reveal?.step || 0;
   const cur = audienceStep === null ? live : audienceStep;
-  audienceStep = Math.max(0, cur - 1);
+  if (cur <= 0) return;
+  audienceStep = cur - 1;
   renderReveal();
 };
 document.getElementById("btn-aud-next").onclick = () => {
   const live = roomData?.reveal?.step || 0;
   const cur = audienceStep === null ? live : audienceStep;
+  if (cur >= live) return;
   if (cur + 1 >= live) audienceStep = null;
   else audienceStep = cur + 1;
   renderReveal();
@@ -894,7 +591,7 @@ function attachRoomListeners() {
           document.getElementById("draw-lock-overlay").classList.add("hidden");
           document.getElementById("draw-target-word").textContent = prevEntry?.value || "Surprise!";
           showScreen("screen-draw");
-          renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+          renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes, false);
         } else {
           document.getElementById("input-guess").value = "";
           document.getElementById("guess-locked-msg").classList.add("hidden");
@@ -905,7 +602,7 @@ function attachRoomListeners() {
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             gc.width = Math.max(1, Math.floor(rect.width * dpr));
             gc.height = Math.max(1, Math.floor(rect.height * dpr));
-            renderStrokes(gc.getContext("2d"), gc.width, gc.height, prevEntry?.value || []);
+            renderStrokes(gc.getContext("2d"), gc.width, gc.height, prevEntry?.value || [], true);
           });
         }
       } else if (data.phase === "reveal") {
@@ -1053,15 +750,25 @@ function renderReveal() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       rc.width = Math.max(1, Math.floor(rect.width * dpr));
       rc.height = Math.max(1, Math.floor(rect.height * dpr));
-      renderStrokes(rc.getContext("2d"), rc.width, rc.height, entry.value || []);
+      renderStrokes(rc.getContext("2d"), rc.width, rc.height, entry.value || [], true);
     });
   }
 
+  // Presenter button states
   document.getElementById("presenter-controls").classList.toggle("hidden", !isPresenter || r.finished);
-  document.getElementById("audience-controls").classList.toggle("hidden", isPresenter || r.finished);
+  document.getElementById("btn-rev-prev").disabled = liveStep <= 0;
   document.getElementById("btn-rev-next").classList.toggle("hidden", liveStep >= maxStep);
   document.getElementById("btn-rev-finish").classList.toggle("hidden", liveStep < maxStep);
   document.getElementById("btn-rev-finish").textContent = (r.presenterIdx + 1 < order.length) ? "Finish & Next Presenter" : "End Reveal";
+
+  // Audience peek-back button states
+  document.getElementById("audience-controls").classList.toggle("hidden", isPresenter || r.finished);
+  document.getElementById("btn-aud-prev").disabled = shownStep <= 0;
+  document.getElementById("btn-aud-next").disabled = shownStep >= liveStep;
+  document.getElementById("btn-aud-live").disabled = shownStep === liveStep;
+
+  // Waiting for host indicator when all reveals are finished
+  document.getElementById("reveal-guest-waiting").classList.toggle("hidden", isHost || !r.finished);
 
   document.getElementById("reveal-host-bar").classList.toggle("hidden", !isHost);
   document.getElementById("btn-host-skip").classList.toggle("hidden", r.finished);
