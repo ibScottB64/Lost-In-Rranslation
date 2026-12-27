@@ -3,590 +3,358 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>The Lost in Translation</title>
-  <!-- Tailwind CSS -->
+  <title>Lost in Translation</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Fredoka (playful headers) & Inter (clean UI) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <!-- QR Code Generator Library (qrcodejs) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <!-- Firebase Compat SDKs (App, Auth, Realtime Database) -->
+  <!-- Firebase Compat SDKs (zero build step) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-
   <style>
-    :root {
-      --font-display: 'Fredoka', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, sans-serif;
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow-x: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-
-    body {
-      font-family: var(--font-body);
-      background: radial-gradient(circle at top left, #fef3c7 0%, #e0e7ff 45%, #fce7f3 100%);
-      min-height: 100dvh;
-      overscroll-behavior-y: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    h1, h2, h3, .font-display {
-      font-family: var(--font-display);
-    }
-
-    /* Prevent scrolling/zooming while drawing with finger or stylus */
-    .draw-surface {
+    .screen { display: none; width: 100%; min-height: 100dvh; }
+    .screen.active { display: flex; flex-direction: column; }
+    #screen-draw.active { height: 100dvh; overflow: hidden; }
+    #canvas-wrap {
+      flex: 1 1 auto;
+      position: relative;
+      width: 100%;
+      min-height: 220px;
+      background: #ffffff;
       touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      background-color: #ffffff;
-      background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-      background-size: 20px 20px;
+      overflow: hidden;
     }
-
-    /* Playful tactile buttons */
-    .btn-pop {
-      transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.15s ease;
+    #draw-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
     }
-    .btn-pop:active:not(:disabled) {
-      transform: translateY(2px) scale(0.98);
+    #reveal-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      border-radius: 0.75rem;
     }
-    .btn-pop:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
+    .color-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 2px solid #475569;
+      transition: transform 0.1s ease, border-color 0.1s ease;
     }
-
-    /* Paper card shadow */
-    .paper-card {
-      box-shadow: 0 12px 32px -12px rgba(30, 41, 59, 0.18), 0 4px 10px -4px rgba(30, 41, 59, 0.08);
+    .color-btn.selected {
+      transform: scale(1.15);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
     }
-
-    /* Subtle pulse for live countdown warning */
-    @keyframes warnPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.08); }
-    }
-    .timer-warn {
-      animation: warnPulse 0.6s infinite;
-    }
-
-    /* Passing notebook animation */
-    @keyframes slideBook {
-      0% { transform: translateX(-28px) rotate(-6deg); opacity: 0.4; }
-      50% { transform: translateX(0px) rotate(2deg); opacity: 1; }
-      100% { transform: translateX(28px) rotate(6deg); opacity: 0.4; }
-    }
-    .transfer-anim {
-      animation: slideBook 1.1s ease-in-out infinite;
-    }
-
-    /* Hide scrollbar on swatch row */
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-    /* Active tool ring */
-    .tool-active {
-      box-shadow: 0 0 0 3px #4f46e5, 0 4px 10px rgba(79, 70, 229, 0.25);
-      transform: scale(1.06);
-    }
+    #qrcode img, #qrcode canvas { margin: 0 auto; border-radius: 8px; }
   </style>
 </head>
-<body class="text-slate-800 antialiased flex flex-col">
+<body>
 
-  <!--
-  ==============================================================================
-  FIREBASE REALTIME DATABASE SECURITY RULES (Copy into Firebase Console -> Rules)
-  ==============================================================================
-  {
-    "rules": {
-      "rooms": {
-        "$roomCode": {
-          ".read": "auth != null",
-          ".write": "auth != null",
-          "meta": {
-            ".validate": "newData.hasChildren(['hostId', 'status', 'createdAt'])"
-          }
-        }
-      }
-    }
-  }
-  NOTE: This lets any anonymously authenticated player create/join rooms and
-  sync strokes and presenter slides cleanly. To tighten for production, you can
-  also validate `$roomCode.length === 4` in rules.
-  ==============================================================================
-  -->
+  <!-- TOP LOADING / ERROR BANNER -->
+  <div id="status-banner" class="hidden fixed top-0 left-0 right-0 z-50 bg-rose-600 text-white text-sm px-4 py-2 text-center font-medium"></div>
 
-  <!-- Top App Bar -->
-  <header class="w-full max-w-2xl mx-auto px-4 pt-3 pb-2 flex items-center justify-between gap-2">
-    <button id="btnHeaderHome" class="flex items-center gap-2 text-left group">
-      <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md group-active:scale-95 transition">
-        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 19l7-7 3 3-7 7-3-3z"/>
-          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
-          <path d="M2 2l7.586 7.586"/>
-          <circle cx="11" cy="11" r="2"/>
-        </svg>
+  <!-- SCREEN 1: HOME / JOIN -->
+  <section id="screen-home" class="screen active items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-5">
+      <div class="text-center space-y-1">
+        <h1 class="text-3xl font-extrabold tracking-tight text-sky-400">Lost in Translation</h1>
+        <p class="text-slate-300 text-sm">Sketch, pass, guess, and watch the meaning unravel.</p>
       </div>
-      <div>
-        <h1 class="font-display text-lg sm:text-xl font-bold leading-tight text-slate-900">The Lost in Translation</h1>
-        <p id="headerSubtitle" class="text-[11px] font-medium text-slate-500">Sketch &bull; Guess &bull; Laugh</p>
-      </div>
-    </button>
 
-    <div class="flex items-center gap-2">
-      <span id="roomBadge" class="hidden px-2.5 py-1 rounded-full bg-white/90 border border-indigo-200 text-indigo-700 font-display font-bold text-xs tracking-widest shadow-sm">
-        ----
-      </span>
-      <button id="btnSoundToggle" title="Toggle warning beeps" class="w-9 h-9 rounded-xl bg-white/80 hover:bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-sm btn-pop">
-        <svg id="iconSoundOn" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-        </svg>
-        <svg id="iconSoundOff" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-          <line x1="23" y1="9" x2="17" y2="15"/>
-          <line x1="17" y1="9" x2="23" y2="15"/>
-        </svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- Firebase Demo / Setup Notice Banner -->
-  <div id="demoBanner" class="hidden w-full max-w-2xl mx-auto px-4 mb-2">
-    <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3 flex items-start justify-between gap-3 text-amber-900 shadow-sm">
-      <div class="text-xs leading-relaxed">
-        <strong class="font-bold">Firebase Setup Required:</strong> Paste your credentials into <code class="bg-amber-100 px-1 rounded">FIREBASE_CONFIG</code> in <code class="bg-amber-100 px-1 rounded">index.html</code> to enable live phone-to-phone sync.
-      </div>
-      <button id="btnOpenSetupModal" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold btn-pop">
-        Rules &amp; Setup
-      </button>
-    </div>
-  </div>
-
-  <!-- Main Content Container -->
-  <main class="flex-1 w-full max-w-2xl mx-auto px-4 pb-8 flex flex-col">
-
-    <!-- Toast / Inline Notification Banner -->
-    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-medium shadow-xl max-w-[90vw] text-center"></div>
-
-    <!-- VIEW 1: LANDING / CREATE OR JOIN -->
-    <section id="viewHome" class="flex-1 flex flex-col justify-center gap-4 my-auto py-4">
-      <div class="bg-white/95 backdrop-blur rounded-3xl p-6 paper-card border border-white">
-        <div class="text-center mb-6">
-          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold mb-3">
-            <span>Party Drawing Game</span> &bull; <span>No Download</span>
-          </div>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-slate-900 leading-tight">
-            Draw it. Guess it.<br />Watch it derail.
-          </h2>
-          <p class="text-sm text-slate-500 mt-2 max-w-md mx-auto">
-            Everyone plays on their own phone. Pass digital sketchbooks around the circle, then present each hilarious journey live on everyone's screen.
-          </p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Your Name</label>
+          <input id="input-name" type="text" maxlength="16" placeholder="e.g., Alex"
+            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
         </div>
 
-        <!-- Player Name -->
-        <div class="mb-4">
-          <label for="inputPlayerName" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Your Name</label>
-          <input
-            id="inputPlayerName"
-            type="text"
-            maxlength="18"
-            placeholder="e.g. Alex"
-            autocomplete="nickname"
-            class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-indigo-500 focus:bg-white outline-none text-base font-semibold transition"
-          />
-        </div>
-
-        <!-- Create Room Button -->
-        <button id="btnCreateRoom" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-lg shadow-lg shadow-indigo-200 btn-pop mb-4">
-          Create New Room
+        <button id="btn-create" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] font-bold text-slate-950 transition">
+          Host New Game
         </button>
 
-        <div class="relative flex items-center justify-center my-4">
-          <div class="border-t border-slate-200 w-full"></div>
-          <span class="bg-white px-3 text-xs font-bold uppercase tracking-wider text-slate-400">Or join a room</span>
-          <div class="border-t border-slate-200 w-full"></div>
+        <div class="flex items-center gap-3 text-slate-500 text-xs">
+          <div class="h-px flex-1 bg-slate-700"></div>
+          <span>OR JOIN WITH CODE</span>
+          <div class="h-px flex-1 bg-slate-700"></div>
         </div>
 
-        <!-- Join Room Controls -->
         <div class="flex gap-2">
-          <input
-            id="inputJoinCode"
-            type="text"
-            maxlength="4"
-            placeholder="CODE"
-            autocomplete="off"
-            class="w-32 sm:w-36 px-3 py-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-pink-500 focus:bg-white outline-none text-center font-display font-bold text-lg tracking-[0.2em] uppercase transition"
-          />
-          <button id="btnJoinRoom" class="flex-1 py-3.5 rounded-2xl bg-pink-500 hover:bg-pink-600 text-white font-display font-bold text-lg shadow-lg shadow-pink-200 btn-pop">
-            Join Room
+          <input id="input-code" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters"
+            class="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-slate-600 text-white text-center font-mono text-lg tracking-widest uppercase placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+          <button id="btn-join" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950 transition">
+            Join
           </button>
         </div>
       </div>
 
-      <div class="flex items-center justify-center gap-4 text-xs text-slate-500 font-medium">
-        <button id="btnFooterRules" class="underline hover:text-indigo-600">Firebase Setup &amp; Rules</button>
-        <span>&bull;</span>
-        <span>3+ Players Recommended</span>
-      </div>
-    </section>
+      <button id="btn-show-rules" class="w-full text-xs text-slate-400 hover:text-sky-300 underline pt-1">
+        Firebase Rules & Setup Reference
+      </button>
+    </div>
+  </section>
 
-    <!-- VIEW 2: LOBBY -->
-    <section id="viewLobby" class="hidden flex-col gap-4 py-2">
-      <!-- Room Code + QR Card -->
-      <div class="bg-white/95 rounded-3xl p-5 paper-card border border-white">
-        <div class="flex flex-col sm:flex-row items-center gap-5">
-          <!-- QR Container -->
-          <div class="bg-white p-2.5 rounded-2xl border-2 border-slate-100 shadow-inner shrink-0">
-            <div id="qrcodeContainer" class="w-36 h-36 flex items-center justify-center"></div>
-          </div>
-
-          <div class="flex-1 text-center sm:text-left w-full">
-            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Room Code</p>
-            <div class="flex items-center justify-center sm:justify-start gap-2 mt-1">
-              <span id="lobbyRoomCode" class="font-display text-4xl font-bold tracking-[0.18em] text-indigo-600">----</span>
-              <button id="btnCopyRoomLink" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold btn-pop">
-                Copy Link
-              </button>
-            </div>
-            <p id="lobbyShareUrl" class="text-[11px] text-slate-400 break-all mt-2 font-mono"></p>
-            <p class="text-xs text-slate-500 mt-2">
-              Friends can scan this QR code with their phone camera to jump right into the room.
-            </p>
-          </div>
+  <!-- SCREEN 2: LOBBY -->
+  <section id="screen-lobby" class="screen items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-800/90 border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-sky-400">Lost in Translation</h2>
+          <p class="text-xs text-slate-400">Share the code or scan to join</p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs text-slate-400 block">Room Code</span>
+          <span id="lobby-room-code" class="font-mono text-2xl font-black tracking-widest text-amber-400">----</span>
         </div>
       </div>
 
-      <!-- Rejoin Banner (shown after a Replay reset for players who haven't rejoined yet) -->
-      <div id="rejoinCard" class="hidden bg-emerald-50 border-2 border-emerald-300 rounded-3xl p-4 text-center shadow-sm">
-        <p class="font-display text-lg font-bold text-emerald-900">Ready for the next round?</p>
-        <p class="text-xs text-emerald-700 mt-0.5 mb-3">Tap below to join back in. Anyone who wants to sit out can stay out!</p>
-        <button id="btnRejoinRound" class="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-base shadow-md btn-pop">
-          Rejoin Game
-        </button>
+      <div class="bg-white p-3 rounded-xl flex flex-col items-center justify-center">
+        <div id="qrcode"></div>
+        <p id="lobby-share-url" class="text-[11px] text-slate-600 mt-2 break-all text-center font-mono"></p>
       </div>
 
-      <!-- Host Settings Card -->
-      <div id="lobbySettingsCard" class="bg-white/95 rounded-3xl p-5 paper-card border border-white">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-display text-lg font-bold text-slate-900">Game Settings</h3>
-          <span id="settingsRoleLabel" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Host Only</span>
+      <div>
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="text-sm font-semibold text-slate-200">Players (<span id="lobby-player-count">0</span>)</h3>
+          <span class="text-xs text-slate-400">Ring order randomizes each round</span>
         </div>
+        <ul id="lobby-players" class="grid grid-cols-2 gap-2 text-sm"></ul>
+      </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- Difficulty -->
+      <!-- Host Settings -->
+      <div id="host-controls" class="hidden space-y-3 border-t border-slate-700 pt-3">
+        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Word Difficulty</label>
-            <div class="grid grid-cols-2 gap-1.5" id="difficultyButtons">
-              <button data-diff="Easy" class="diff-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">Easy</button>
-              <button data-diff="Medium" class="diff-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">Medium</button>
-              <button data-diff="Hard" class="diff-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">Hard</button>
-              <button data-diff="Mixed" class="diff-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">Mixed</button>
-            </div>
+            <label class="block text-xs text-slate-400 mb-1">Difficulty</label>
+            <select id="select-difficulty" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
+              <option value="mixed">Mixed</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
           </div>
-
-          <!-- Timer -->
           <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Round Timer</label>
-            <div class="grid grid-cols-2 gap-1.5" id="timerButtons">
-              <button data-timer="45" class="timer-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">45s</button>
-              <button data-timer="60" class="timer-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">60s</button>
-              <button data-timer="90" class="timer-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">90s</button>
-              <button data-timer="120" class="timer-btn py-2 px-3 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 btn-pop">120s</button>
-            </div>
+            <label class="block text-xs text-slate-400 mb-1">Timer (sec)</label>
+            <select id="select-timer" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
+              <option value="45">45s</option>
+              <option value="60" selected>60s</option>
+              <option value="90">90s</option>
+              <option value="120">120s</option>
+            </select>
           </div>
         </div>
-      </div>
-
-      <!-- Players List -->
-      <div class="bg-white/95 rounded-3xl p-5 paper-card border border-white">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-display text-lg font-bold text-slate-900">
-            Players (<span id="lobbyPlayerCount">0</span>)
-          </h3>
-          <span class="text-xs font-medium text-slate-400">Ring order randomizes on start</span>
-        </div>
-        <div id="lobbyPlayersList" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
-      </div>
-
-      <!-- Host Start Button / Guest Waiting -->
-      <div id="lobbyHostActions" class="hidden flex-col gap-2">
-        <button id="btnStartGame" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-xl shadow-lg shadow-indigo-200 btn-pop">
+        <button id="btn-start-game" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 font-bold text-slate-950 transition">
           Start Game
         </button>
-        <p id="startGameHint" class="text-center text-xs text-slate-500">Need at least 3 players for the best game (you can still force start with 2 for testing).</p>
-      </div>
-      <div id="lobbyGuestWaiting" class="hidden bg-white/80 rounded-2xl p-4 text-center text-sm font-semibold text-slate-600 border border-slate-200">
-        Waiting for the host to start the game...
-      </div>
-    </section>
-
-    <!-- VIEW 3: PROMPT SELECTION (Step 0) -->
-    <section id="viewPrompt" class="hidden flex-col gap-4 py-2">
-      <div class="bg-white/95 rounded-3xl p-5 paper-card border border-white text-center">
-        <div class="flex items-center justify-between mb-3">
-          <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">Round 1 &bull; Pick a Prompt</span>
-          <span id="promptTimerBadge" class="px-3 py-1 rounded-full bg-slate-900 text-white font-display font-bold text-sm tabular-nums">--s</span>
-        </div>
-
-        <h2 class="font-display text-2xl font-bold text-slate-900 mb-1">Choose your secret word!</h2>
-        <p class="text-xs text-slate-500 mb-4">Pick one card below. Next, everyone will draw their own word before passing it on.</p>
-
-        <div id="promptChoicesList" class="flex flex-col gap-2.5 mb-4"></div>
-
-        <div class="flex gap-2">
-          <button id="btnRerollPrompts" class="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm btn-pop">
-            Reroll Cards
-          </button>
-          <button id="btnLockPrompt" disabled class="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-base shadow-md btn-pop">
-            Confirm Word
-          </button>
-        </div>
-
-        <p id="promptSubmittedCount" class="text-xs font-medium text-slate-400 mt-4">0 / 0 players ready</p>
-      </div>
-    </section>
-
-    <!-- VIEW 4: DRAWING PHASE -->
-    <section id="viewDraw" class="hidden flex-col gap-2.5 py-1">
-      <!-- Top Status Strip -->
-      <div class="bg-white/95 rounded-2xl px-4 py-2.5 paper-card border border-white flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-600" id="drawTurnLabel">Draw This!</div>
-          <div class="font-display text-lg sm:text-xl font-bold text-slate-900 truncate" id="drawTargetPrompt">---</div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span id="drawTimerBadge" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-display font-bold text-base tabular-nums">--</span>
-          <button id="btnSubmitDrawing" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-sm shadow btn-pop">
-            Done
-          </button>
-        </div>
       </div>
 
-      <!-- Vector Canvas Container -->
-      <div class="bg-white rounded-3xl p-2 paper-card border border-white flex flex-col gap-2">
-        <div id="canvasWrapper" class="relative w-full aspect-[4/3] sm:aspect-[5/4] rounded-2xl overflow-hidden border-2 border-slate-200 draw-surface">
-          <canvas id="drawCanvas" class="w-full h-full block"></canvas>
-          <div id="drawLockedOverlay" class="hidden absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4 text-center">
-            <div class="font-display text-2xl font-bold mb-1">Drawing Locked!</div>
-            <p class="text-sm text-slate-200" id="drawWaitingText">Waiting for everyone else to finish...</p>
-          </div>
-        </div>
-
-        <!-- Drawing Toolbar -->
-        <div class="flex flex-col gap-2 pt-1 px-1">
-          <!-- Row 1: 6-Color Palette + Eraser -->
-          <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar py-1 px-0.5">
-            <div class="flex items-center gap-2" id="colorPalette">
-              <button data-color="#111827" title="Black" class="color-btn w-9 h-9 rounded-full border-2 border-slate-300 bg-[#111827] btn-pop tool-active"></button>
-              <button data-color="#FFFFFF" title="White" class="color-btn w-9 h-9 rounded-full border-2 border-slate-300 bg-white btn-pop"></button>
-              <button data-color="#EF4444" title="Red" class="color-btn w-9 h-9 rounded-full border-2 border-slate-200 bg-[#EF4444] btn-pop"></button>
-              <button data-color="#2563EB" title="Blue" class="color-btn w-9 h-9 rounded-full border-2 border-slate-200 bg-[#2563EB] btn-pop"></button>
-              <button data-color="#16A34A" title="Green" class="color-btn w-9 h-9 rounded-full border-2 border-slate-200 bg-[#16A34A] btn-pop"></button>
-              <button data-color="#FACC15" title="Yellow" class="color-btn w-9 h-9 rounded-full border-2 border-slate-300 bg-[#FACC15] btn-pop"></button>
-            </div>
-
-            <!-- Eraser Tool (destination-out partial stroke eraser) -->
-            <button id="btnToolEraser" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5 shrink-0 btn-pop">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.8 2.4c.8-.8 2-.8 2.8 0l5 5c.8.8.8 2 0 2.8L12 20"/>
-              </svg>
-              Eraser
-            </button>
-          </div>
-
-          <!-- Row 2: Brush Sizes + Undo + Clear -->
-          <div class="flex items-center justify-between gap-2 pb-1">
-            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-              <button data-size="4" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-sm btn-pop">S</button>
-              <button data-size="9" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 btn-pop">M</button>
-              <button data-size="18" class="size-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 btn-pop">L</button>
-            </div>
-
-            <div class="flex items-center gap-1.5">
-              <button id="btnUndoStroke" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold btn-pop">
-                Undo
-              </button>
-              <button id="btnClearCanvas" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold btn-pop">
-                Clear
-              </button>
-            </div>
-          </div>
-        </div>
+      <div id="guest-waiting-msg" class="text-center text-sm text-slate-300 py-2">
+        Waiting for the host to start the game…
       </div>
 
-      <p id="drawSubmittedCount" class="text-center text-xs font-medium text-slate-500">0 / 0 players finished</p>
-    </section>
+      <button id="btn-leave-lobby" class="w-full py-2 text-xs text-slate-400 hover:text-rose-400">
+        Leave Room
+      </button>
+    </div>
+  </section>
 
-    <!-- VIEW 5: GUESSING PHASE -->
-    <section id="viewGuess" class="hidden flex-col gap-3 py-2">
-      <div class="bg-white/95 rounded-2xl px-4 py-2.5 paper-card border border-white flex items-center justify-between">
+  <!-- SCREEN 3: PROMPT PICK -->
+  <section id="screen-prompt" class="screen items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-sky-400">Pick Your Secret Prompt</h2>
+        <span id="prompt-timer" class="font-mono text-lg font-bold text-amber-400">60</span>
+      </div>
+      <p class="text-xs text-slate-300">Choose one word or phrase to start your sketchbook. It will be drawn by the next player!</p>
+      <div id="prompt-choices" class="space-y-2.5"></div>
+      <div class="flex gap-2 pt-2">
+        <button id="btn-reroll" class="flex-1 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
+          Reroll Cards
+        </button>
+      </div>
+      <div id="prompt-locked-msg" class="hidden text-center text-emerald-400 font-semibold text-sm pt-2">
+        Prompt locked in! Waiting for others…
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: DRAW (FULL-SCREEN CANVAS) -->
+  <section id="screen-draw" class="screen bg-slate-900">
+    <!-- Compact Top Bar -->
+    <div class="flex items-center justify-between px-3 py-2 bg-slate-800 border-b border-slate-700 gap-2 shrink-0">
+      <div class="min-w-0">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 block leading-none">Draw this</span>
+        <span id="draw-target-word" class="font-bold text-amber-300 text-base truncate block">...</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="draw-timer" class="font-mono text-xl font-black text-sky-400 w-9 text-right">60</span>
+        <button id="btn-draw-done" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+          Done
+        </button>
+      </div>
+    </div>
+
+    <!-- Maximized Drawing Area -->
+    <div id="canvas-wrap">
+      <canvas id="draw-canvas"></canvas>
+      <div id="draw-lock-overlay" class="hidden absolute inset-0 bg-slate-950/75 flex items-center justify-center text-center p-4">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-pink-600" id="guessTurnLabel">What is this?</div>
-          <div class="font-display text-lg font-bold text-slate-900">Type your best guess!</div>
+          <p class="text-xl font-bold text-emerald-400">Drawing Locked!</p>
+          <p class="text-sm text-slate-300 mt-1">Transferring sketchbook soon…</p>
         </div>
-        <span id="guessTimerBadge" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-display font-bold text-base tabular-nums">--</span>
       </div>
+    </div>
 
-      <div class="bg-white/95 rounded-3xl p-3 paper-card border border-white">
-        <div class="relative w-full aspect-[4/3] sm:aspect-[5/4] rounded-2xl overflow-hidden border-2 border-slate-200 draw-surface mb-3">
-          <canvas id="guessCanvas" class="w-full h-full block"></canvas>
+    <!-- Compact Bottom Toolbar -->
+    <div class="bg-slate-800 border-t border-slate-700 px-2 py-2 shrink-0 space-y-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div id="color-palette" class="flex items-center gap-1.5">
+          <button class="color-btn selected" data-color="#000000" style="background:#000000" title="Black"></button>
+          <button class="color-btn" data-color="#ffffff" style="background:#ffffff" title="White"></button>
+          <button class="color-btn" data-color="#ef4444" style="background:#ef4444" title="Red"></button>
+          <button class="color-btn" data-color="#3b82f6" style="background:#3b82f6" title="Blue"></button>
+          <button class="color-btn" data-color="#22c55e" style="background:#22c55e" title="Green"></button>
+          <button class="color-btn" data-color="#eab308" style="background:#eab308" title="Yellow"></button>
         </div>
-
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input
-            id="inputGuessText"
-            type="text"
-            maxlength="80"
-            placeholder="Describe what you see..."
-            autocomplete="off"
-            class="flex-1 px-4 py-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-pink-500 focus:bg-white outline-none text-base font-semibold transition"
-          />
-          <button id="btnSubmitGuess" class="px-6 py-3.5 rounded-2xl bg-pink-500 hover:bg-pink-600 text-white font-display font-bold text-lg shadow-md btn-pop">
-            Submit
+        <div class="flex items-center gap-1.5">
+          <button id="btn-tool-eraser" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600">
+            Eraser
+          </button>
+          <button id="btn-undo" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600">
+            Undo
+          </button>
+          <button id="btn-clear" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-xs font-semibold border border-slate-600 text-rose-300">
+            Clear
           </button>
         </div>
       </div>
-
-      <p id="guessSubmittedCount" class="text-center text-xs font-medium text-slate-500">0 / 0 players finished</p>
-    </section>
-
-    <!-- VIEW 6: TRANSFERRING SKETCHBOOK TRANSITION -->
-    <section id="viewTransfer" class="hidden flex-1 flex-col items-center justify-center text-center py-10">
-      <div class="bg-white/95 rounded-3xl p-8 paper-card border border-white max-w-sm w-full">
-        <div class="w-20 h-20 mx-auto mb-4 rounded-3xl bg-indigo-100 text-indigo-600 flex items-center justify-center transfer-anim">
-          <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-          </svg>
-        </div>
-        <h2 class="font-display text-2xl font-bold text-slate-900">Transferring sketchbook...</h2>
-        <p id="transferSubtext" class="text-sm text-slate-500 mt-1.5">Passing your pad to the next player in the circle.</p>
+      <div class="flex items-center gap-2 px-1">
+        <span class="text-[11px] text-slate-400">Size</span>
+        <input id="brush-size" type="range" min="2" max="28" value="6" class="flex-1 accent-sky-400" />
+        <span id="brush-size-label" class="text-[11px] font-mono text-slate-300 w-6 text-right">6</span>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- VIEW 7: SYNCED REVEAL / PRESENTER MODE -->
-    <section id="viewReveal" class="hidden flex-col gap-3 py-2">
-      <!-- Presenter Header Card -->
-      <div class="bg-white/95 rounded-3xl p-4 paper-card border border-white flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span id="revealRolePill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">Live Reveal</span>
-            <span id="revealBookCounter" class="text-xs font-semibold text-slate-400">Book 1 / 1</span>
-          </div>
-          <h2 id="revealPresenterTitle" class="font-display text-xl font-bold text-slate-900 truncate mt-0.5">Presenter's Sketchbook</h2>
+  <!-- SCREEN 5: GUESS -->
+  <section id="screen-guess" class="screen items-center justify-between p-3 bg-slate-900" style="height:100dvh;">
+    <div class="w-full max-w-xl flex items-center justify-between shrink-0 pb-2">
+      <span class="text-sm font-bold text-sky-400">What is this drawing?</span>
+      <span id="guess-timer" class="font-mono text-xl font-black text-amber-400">60</span>
+    </div>
+
+    <div class="w-full max-w-xl flex-1 min-h-0 bg-white rounded-xl overflow-hidden shadow-lg relative">
+      <canvas id="guess-canvas" class="w-full h-full block"></canvas>
+    </div>
+
+    <div class="w-full max-w-xl shrink-0 pt-3 flex gap-2">
+      <input id="input-guess" type="text" maxlength="60" placeholder="Type your best guess…"
+        class="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400" />
+      <button id="btn-guess-done" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-bold text-slate-950">
+        Lock In
+      </button>
+    </div>
+    <p id="guess-locked-msg" class="hidden text-emerald-400 text-xs font-semibold pt-2">Guess locked in! Waiting for others…</p>
+  </section>
+
+  <!-- SCREEN 6: TRANSITION / TRANSFERRING -->
+  <section id="screen-transition" class="screen items-center justify-center p-6 text-center">
+    <div class="space-y-4">
+      <div class="w-14 h-14 border-4 border-sky-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
+      <h2 id="transition-title" class="text-2xl font-bold text-sky-400">Transferring sketchbook…</h2>
+      <p id="transition-subtitle" class="text-slate-300 text-sm">Pass it along mentally—new page incoming!</p>
+    </div>
+  </section>
+
+  <!-- SCREEN 7: REVEAL / PRESENTER MODE -->
+  <section id="screen-reveal" class="screen p-3 bg-slate-900 items-center" style="height:100dvh;">
+    <div class="w-full max-w-xl flex flex-col h-full gap-2">
+      <div class="flex items-center justify-between shrink-0">
+        <div>
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Presenter</span>
+          <span id="reveal-presenter-name" class="font-bold text-sky-400 text-base">...</span>
         </div>
-
-        <button id="btnJumpToLive" class="hidden shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow btn-pop">
-          Jump to Live
-        </button>
+        <div class="text-right">
+          <span id="reveal-step-label" class="text-xs font-mono text-amber-300">Step 1 / 1</span>
+          <span id="reveal-live-badge" class="hidden ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-bold">Viewing Earlier</span>
+        </div>
       </div>
 
-      <!-- Current Slide Display -->
-      <div class="bg-white/95 rounded-3xl p-4 paper-card border border-white">
-        <div class="flex items-center justify-between text-xs font-bold text-slate-500 mb-3">
-          <span id="revealStepAuthor">By Player</span>
-          <span id="revealStepCounter">Step 1 / 1</span>
+      <!-- Content Card -->
+      <div class="flex-1 min-h-0 bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2">
+        <div id="reveal-author" class="text-xs text-slate-400 text-center"></div>
+        <div id="reveal-text-box" class="hidden flex-1 flex items-center justify-center text-center p-6">
+          <p id="reveal-text" class="text-3xl font-extrabold text-amber-300 break-words"></p>
+        </div>
+        <div id="reveal-canvas-wrap" class="hidden flex-1 min-h-0 w-full relative">
+          <canvas id="reveal-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="shrink-0 space-y-2 pb-1">
+        <!-- Presenter Controls -->
+        <div id="presenter-controls" class="hidden flex gap-2">
+          <button id="btn-rev-prev" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">◀ Back</button>
+          <button id="btn-rev-next" class="flex-1 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Reveal Next ▶</button>
+          <button id="btn-rev-finish" class="hidden flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">Finish & Pass</button>
         </div>
 
-        <!-- Text Step Display -->
-        <div id="revealTextCard" class="hidden py-10 px-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-pink-50 border-2 border-indigo-100 text-center">
-          <p id="revealTextLabel" class="text-xs font-bold uppercase tracking-wider text-indigo-500 mb-2">Original Prompt</p>
-          <p id="revealTextContent" class="font-display text-3xl sm:text-4xl font-bold text-slate-900 break-words">---</p>
+        <!-- Audience Peek-Back Controls -->
+        <div id="audience-controls" class="hidden flex gap-2">
+          <button id="btn-aud-prev" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">◀ Peek Back</button>
+          <button id="btn-aud-next" class="px-4 py-2.5 rounded-xl bg-slate-700 font-semibold text-sm">Forward ▶</button>
+          <button id="btn-aud-live" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">Jump to Live</button>
         </div>
 
-        <!-- Drawing Step Display -->
-        <div id="revealCanvasCard" class="hidden relative w-full aspect-[4/3] sm:aspect-[5/4] rounded-2xl overflow-hidden border-2 border-slate-200 draw-surface">
-          <canvas id="revealCanvas" class="w-full h-full block"></canvas>
-        </div>
-
-        <!-- Navigation Controls (Audience peek-back + Presenter live control) -->
-        <div class="flex items-center justify-between gap-2 mt-4">
-          <button id="btnRevealPrev" class="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-display font-bold text-sm btn-pop">
-            &larr; Prev
+        <!-- Host Override / Replay -->
+        <div id="reveal-host-bar" class="hidden flex justify-between items-center pt-1">
+          <button id="btn-host-skip" class="text-xs text-rose-400 hover:underline">Host: Skip Presenter</button>
+          <button id="btn-host-replay" class="hidden px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm">
+            Play Again (Back to Lobby)
           </button>
-          <button id="btnRevealNext" class="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-sm shadow btn-pop">
-            Next &rarr;
-          </button>
-        </div>
-
-        <!-- Presenter Finish Button -->
-        <button id="btnFinishPresenter" class="hidden w-full mt-3 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-base shadow-md btn-pop">
-          Finish &amp; Pass to Next Presenter
-        </button>
-
-        <!-- Host Override Skip Button -->
-        <div id="hostOverrideWrap" class="hidden mt-3 pt-3 border-t border-slate-100 text-center">
-          <button id="btnHostSkipPresenter" class="text-xs font-bold text-slate-400 hover:text-rose-600 underline">
-            Host Override: Skip to Next Presenter
-          </button>
         </div>
       </div>
+    </div>
+  </section>
 
-      <p id="revealAudienceHint" class="hidden text-center text-xs text-slate-500">
-        You follow the presenter forward automatically, and you can tap Prev anytime to peek back.
-      </p>
-    </section>
-
-    <!-- VIEW 8: FINAL SUMMARY / REPLAY -->
-    <section id="viewSummary" class="hidden flex-1 flex-col items-center justify-center py-6">
-      <div class="bg-white/95 rounded-3xl p-6 paper-card border border-white text-center w-full max-w-md">
-        <div class="text-5xl mb-3">&#127881;</div>
-        <h2 class="font-display text-3xl font-bold text-slate-900">That's a Wrap!</h2>
-        <p class="text-sm text-slate-500 mt-2 mb-6">
-          Every sketchbook has been revealed. Ready to jump back to the lobby? The room code and QR stay open so new friends can scan in, and anyone can rejoin for the next round.
-        </p>
-
-        <button id="btnReplayGame" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-lg shadow-lg shadow-indigo-200 btn-pop mb-3">
-          Replay / New Round
-        </button>
-        <p id="replayWaitNote" class="hidden text-xs text-slate-500">Waiting for host to start the replay lobby...</p>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Setup / Rules Modal -->
-  <div id="modalSetup" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl p-5 max-w-lg w-full max-h-[85vh] overflow-y-auto shadow-2xl">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="font-display text-xl font-bold text-slate-900">Firebase Setup &amp; Rules</h3>
-        <button id="btnCloseSetupModal" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">&times;</button>
-      </div>
-      <ol class="text-xs text-slate-600 space-y-2 list-decimal list-inside mb-4 leading-relaxed">
-        <li>Create a free project at <strong>console.firebase.google.com</strong>.</li>
-        <li>Enable <strong>Authentication &rarr; Sign-in method &rarr; Anonymous</strong>.</li>
-        <li>Create a <strong>Realtime Database</strong> and paste these security rules:</li>
-      </ol>
-      <pre id="rulesCodeBlock" class="bg-slate-900 text-emerald-300 text-[11px] p-3 rounded-2xl overflow-x-auto font-mono mb-3">{
+  <!-- RULES MODAL -->
+  <div id="rules-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-3">
+      <h3 class="text-lg font-bold text-sky-400">Firebase Realtime Database Rules</h3>
+      <p class="text-xs text-slate-300">Paste these into Firebase Console → Realtime Database → Rules:</p>
+      <pre class="bg-slate-950 text-emerald-300 text-xs p-3 rounded-xl overflow-x-auto font-mono">{
   "rules": {
     "rooms": {
       "$roomCode": {
         ".read": "auth != null",
-        ".write": "auth != null",
-        "meta": {
-          ".validate": "newData.hasChildren(['hostId', 'status', 'createdAt'])"
-        }
+        ".write": "auth != null"
       }
     }
   }
 }</pre>
-      <div class="flex gap-2">
-        <button id="btnCopyRules" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold btn-pop">Copy Rules JSON</button>
-        <button id="btnDismissSetup" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold btn-pop">Close</button>
-      </div>
+      <button id="btn-close-rules" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Close</button>
     </div>
   </div>
 
-  <script>
-    // =========================================================================
-    // 1. FIREBASE CONFIGURATION — Paste your project credentials here!
-    // =========================================================================
-    const FIREBASE_CONFIG = {
+<script>
+// === YOUR FIREBASE CONFIGURATION ===
+const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDiRFIm-wJfHUmNoawQhGpnzXH5eWI8Bs8",
   authDomain: "lostintranslation-6f3ed.firebaseapp.com",
   databaseURL: "https://lostintranslation-6f3ed-default-rtdb.firebaseio.com",
@@ -595,1146 +363,674 @@
   messagingSenderId: "348577803464",
   appId: "1:348577803464:web:84c183006c6c225b5789fd",
   measurementId: "G-WZKFZ26ECF"
-    };
+};
 
-    const isFirebaseConfigured = !FIREBASE_CONFIG.apiKey.startsWith("YOUR_");
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth();
+const db = firebase.database();
 
-    // =========================================================================
-    // 2. BUILT-IN WORD PROMPT DECK (Easy, Medium, Hard)
-    // =========================================================================
-    const WORD_DECK = {
-      Easy: [
-        "Pizza", "Snowman", "Sunglasses", "Rubber Duck", "Campfire",
-        "Birthday Cake", "Bicycle", "Hot Dog", "Rainbow", "Toothbrush",
-        "Butterfly", "Jellyfish", "Rocket Ship", "Ice Cream Cone", "Penguin",
-        "Volcano", "Umbrella", "Treehouse", "Cupcake", "Basketball",
-        "Fishbowl", "Kite", "Banana Peel", "Ghost", "Cactus",
-        "Popcorn", "Lightbulb", "Pirate Ship", "Taco", "Robot",
-        "Sunflower", "Hammock", "Snail", "Flashlight", "Sandwich"
-      ],
-      Medium: [
-        "Astronaut Walking a Dog", "Cat Driving a Car", "Octopus Playing Drums",
-        "Ninja Baking Cookies", "T-Rex Trying to Clap", "Bear Riding a Bike",
-        "Zombie at the Beach", "Penguin Drinking Coffee", "Shark in a Bathtub",
-        "Wizard on a Skateboard", "Frog Holding an Umbrella", "Snail Winning a Race",
-        "Pirate Eating Spaghetti", "Cactus Giving a Hug", "Flamingo Playing Golf",
-        "Dragon Toasting Marshmallows", "Robot Walking a Goldfish", "Cow Jumping Over the Moon",
-        "Turtle Lifting Weights", "Owl Wearing Glasses", "Chicken Crossing the Road",
-        "Squirrel Stealing Pizza", "Ghost Playing Hide and Seek", "Elephant on a Trampoline",
-        "Mermaid Eating Ice Cream", "Panda Doing Yoga", "Monkey Painting a Portrait",
-        "Alien Taking a Selfie", "Bee Reading a Newspaper", "Kangaroo Boxing"
-      ],
-      Hard: [
-        "Gravity Taking a Day Off", "The Internet Is Broken", "Monday Morning Feeling",
-        "Awkward First Date", "Running Late for a Flight", "Step on a Lego",
-        "Bad Hair Day", "Time Traveler Gets Lost", "Stepping in Wet Cement",
-        "Trying to Sneeze Quietly", "Brain Freeze", "Dejavu",
-        "Sneaking a Midnight Snack", "GPS Gives Bad Directions", "Static Electricity",
-        "Winning the Lottery", "Tangled Earbuds", "Parallel Parking Panic",
-        "Spoiling a Movie Ending", "Forgetting Someone's Name", "Invisible Man in the Rain",
-        "Sleeping Through Five Alarms", "Cat Knocks Over a Glass", "Zoom Call With No Pants",
-        "Trying to Open a Stuck Jar", "Lost in IKEA", "Stubbing Your Little Toe",
-        "Wi-Fi Drops at 99%", "Walking Into a Glass Door", "Spilling Coffee on a Laptop"
-      ]
-    };
+// === WORD PROMPT DECK ===
+const PROMPTS = {
+  easy: [
+    "Banana", "Toaster", "Skateboard", "Rainbow", "Snowman", "Pizza", "Penguin", "Balloon",
+    "Sunflowers", "Toothbrush", "Campfire", "Cactus", "Hammer", "Telescope", "Pirate Ship",
+    "Butterfly", "Volcano", "Ice Cream Cone", "Bicycle", "Kangaroo", "Alarm Clock", "Umbrella"
+  ],
+  medium: [
+    "Sleeping Dinosaur", "Ninja Chef", "Surfing Cat", "Broken Escalator", "Astronaut Gardening",
+    "Haunted Toaster", "Flamingo Taxi", "T-Rex Playing Piano", "Robot Vacuum", "Traffic Jam",
+    "Sandcastle Contest", "Flying Car", "Penguin Waiter", "Spaghetti Tornado", "Ghost Barber",
+    "Alien Tourists", "Clown Car", "Submarine Picnic", "Pillow Fight", "Lawnmower Race"
+  ],
+  hard: [
+    "Deja Vu", "Procrastination", "Awkward Silence", "Monday Morning", "Wi-Fi Outage",
+    "Time Travel Glitch", "Overthinking", "Tax Refund", "Jet Lag", "Plot Twist",
+    "Invisible Fence", "Brain Freeze", "Parallel Universe", "Midnight Snack", "Lost Password",
+    "Autocorrect Fail", "Elevator Music", "Existential Duck", "Expired Coupon", "Nostalgia"
+  ]
+};
 
-    // =========================================================================
-    // 3. APP STATE & REFERENCES
-    // =========================================================================
-    let db = null;
-    let auth = null;
-    let roomRef = null;
-    let currentUserId = null;
-    let currentRoomCode = null;
-    let roomData = null;
+// === APP STATE ===
+let uid = null;
+let myName = "";
+let roomCode = null;
+let roomRef = null;
+let roomData = null;
+let timerInterval = null;
+let lastBeepSec = null;
+let localSubmitted = false;
+let localPromptChoices = [];
+let localPromptSeed = null;
 
-    let soundEnabled = true;
-    let audioCtx = null;
+// Drawing tool state (reset between turns/lobby)
+let brushColor = "#000000";
+let isEraser = false;
+let brushSize = 6;
+let strokes = [];
+let currentStroke = null;
+let isDrawing = false;
 
-    // Timers & transitions
-    let timerInterval = null;
-    let lastBeepSecond = -1;
-    let transferTimeout = null;
-    let lastObservedPhase = null;
-    let lastObservedTurn = -1;
+// Reveal state
+let audienceStep = null;
 
-    // Prompt selection state
-    let currentPromptChoices = [];
-    let selectedPromptText = "";
+// Audio context for countdown warning beeps
+let audioCtx = null;
+function playBeep(freq = 880, dur = 0.08) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
 
-    // Drawing state (normalized 0..1 vector strokes)
-    let strokes = [];
-    let activeStroke = null;
-    let isDrawing = false;
-    let activeColor = "#111827";
-    let activeBrushSize = 4; // logical px on a 400px-wide reference
-    let activeTool = "draw"; // 'draw' | 'erase'
-    let drawLocked = false;
-    let submittedTurnKey = null;
+function showBanner(msg) {
+  const b = document.getElementById("status-banner");
+  b.textContent = msg;
+  b.classList.remove("hidden");
+  setTimeout(() => b.classList.add("hidden"), 4000);
+}
 
-    // Reveal / presenter local peek-back state
-    let localRevealBookIdx = -1;
-    let localRevealStep = 0;
-    let lastLiveStepSeen = -1;
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if (id === "screen-draw") {
+    requestAnimationFrame(() => resizeDrawCanvas());
+  }
+}
 
-    // DOM shorthand
-    const $ = (id) => document.getElementById(id);
+function resetDrawingTools() {
+  brushColor = "#000000";
+  isEraser = false;
+  brushSize = 6;
+  document.getElementById("brush-size").value = "6";
+  document.getElementById("brush-size-label").textContent = "6";
+  document.getElementById("btn-tool-eraser").classList.remove("bg-sky-500", "text-slate-950");
+  document.getElementById("btn-tool-eraser").classList.add("bg-slate-700");
+  document.querySelectorAll(".color-btn").forEach(btn => {
+    btn.classList.toggle("selected", btn.dataset.color === "#000000");
+  });
+}
 
-    const VIEWS = {
-      home: $("viewHome"),
-      lobby: $("viewLobby"),
-      prompt: $("viewPrompt"),
-      draw: $("viewDraw"),
-      guess: $("viewGuess"),
-      transfer: $("viewTransfer"),
-      reveal: $("viewReveal"),
-      summary: $("viewSummary")
-    };
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
-    function showView(name) {
-      Object.entries(VIEWS).forEach(([k, el]) => {
-        if (k === name) {
-          el.classList.remove("hidden");
-          el.classList.add("flex");
+function randomRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function getPromptPool(difficulty) {
+  if (difficulty === "mixed") return [...PROMPTS.easy, ...PROMPTS.medium, ...PROMPTS.hard];
+  return PROMPTS[difficulty] || PROMPTS.easy;
+}
+
+function drawChoices(difficulty) {
+  const pool = shuffle(getPromptPool(difficulty));
+  return pool.slice(0, 3);
+}
+
+// === CANVAS RENDERING (NORMALIZED 0..1 COORDINATES) ===
+const drawCanvas = document.getElementById("draw-canvas");
+const drawCtx = drawCanvas.getContext("2d");
+
+function resizeDrawCanvas() {
+  const wrap = document.getElementById("canvas-wrap");
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  drawCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+  drawCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+}
+
+function renderStrokes(ctx, w, h, strokeList) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const scale = Math.min(w, h) / 400;
+  for (const s of (strokeList || [])) {
+    if (!s.pts || s.pts.length === 0) continue;
+    ctx.beginPath();
+    if (s.color === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.strokeStyle = "rgba(0,0,0,1)";
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = s.color || "#000000";
+    }
+    ctx.lineWidth = (s.size || 6) * scale;
+    const p0 = s.pts[0];
+    ctx.moveTo(p0[0] * w, p0[1] * h);
+    if (s.pts.length === 1) {
+      ctx.lineTo(p0[0] * w + 0.1, p0[1] * h + 0.1);
+    } else {
+      for (let i = 1; i < s.pts.length; i++) {
+        ctx.lineTo(s.pts[i][0] * w, s.pts[i][1] * h);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function getNormPoint(e) {
+  const rect = drawCanvas.getBoundingClientRect();
+  return [
+    Number(((e.clientX - rect.left) / rect.width).toFixed(4)),
+    Number(((e.clientY - rect.top) / rect.height).toFixed(4))
+  ];
+}
+
+drawCanvas.addEventListener("pointerdown", (e) => {
+  if (localSubmitted || !roomData || roomData.phase !== "play") return;
+  drawCanvas.setPointerCapture(e.pointerId);
+  isDrawing = true;
+  currentStroke = {
+    color: isEraser ? "eraser" : brushColor,
+    size: isEraser ? brushSize * 2 : brushSize,
+    pts: [getNormPoint(e)]
+  };
+  strokes.push(currentStroke);
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+});
+
+drawCanvas.addEventListener("pointermove", (e) => {
+  if (!isDrawing || !currentStroke) return;
+  currentStroke.pts.push(getNormPoint(e));
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+});
+
+function endStroke() {
+  if (!isDrawing) return;
+  isDrawing = false;
+  currentStroke = null;
+}
+drawCanvas.addEventListener("pointerup", endStroke);
+drawCanvas.addEventListener("pointercancel", endStroke);
+window.addEventListener("resize", () => {
+  if (document.getElementById("screen-draw").classList.contains("active")) resizeDrawCanvas();
+});
+
+// Toolbar events
+document.querySelectorAll(".color-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    isEraser = false;
+    brushColor = btn.dataset.color;
+    document.getElementById("btn-tool-eraser").classList.remove("bg-sky-500", "text-slate-950");
+    document.getElementById("btn-tool-eraser").classList.add("bg-slate-700");
+    document.querySelectorAll(".color-btn").forEach(b => b.classList.remove("selected"));
+    btn.classList.add("selected");
+  });
+});
+
+document.getElementById("btn-tool-eraser").addEventListener("click", () => {
+  isEraser = !isEraser;
+  const el = document.getElementById("btn-tool-eraser");
+  if (isEraser) {
+    el.classList.add("bg-sky-500", "text-slate-950");
+    el.classList.remove("bg-slate-700");
+  } else {
+    el.classList.remove("bg-sky-500", "text-slate-950");
+    el.classList.add("bg-slate-700");
+  }
+});
+
+document.getElementById("brush-size").addEventListener("input", (e) => {
+  brushSize = parseInt(e.target.value, 10);
+  document.getElementById("brush-size-label").textContent = brushSize;
+});
+
+document.getElementById("btn-undo").addEventListener("click", () => {
+  if (localSubmitted) return;
+  strokes.pop();
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+});
+
+document.getElementById("btn-clear").addEventListener("click", () => {
+  if (localSubmitted) return;
+  strokes = [];
+  renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
+});
+
+// === AUTH & URL INIT ===
+const params = new URLSearchParams(window.location.search);
+if (params.get("room")) {
+  document.getElementById("input-code").value = params.get("room").toUpperCase().slice(0, 4);
+}
+
+auth.signInAnonymously().catch(err => showBanner("Auth error: " + err.message));
+auth.onAuthStateChanged(user => {
+  if (user) uid = user.uid;
+});
+
+// === ROOM ACTIONS ===
+document.getElementById("btn-show-rules").onclick = () => document.getElementById("rules-modal").classList.remove("hidden");
+document.getElementById("btn-close-rules").onclick = () => document.getElementById("rules-modal").classList.add("hidden");
+
+document.getElementById("btn-create").onclick = async () => {
+  if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
+  myName = (document.getElementById("input-name").value.trim() || "Host").slice(0, 16);
+  const code = randomRoomCode();
+  roomCode = code;
+  roomRef = db.ref(`rooms/${code}`);
+  await roomRef.set({
+    hostId: uid,
+    phase: "lobby",
+    roundId: 0,
+    settings: { difficulty: "mixed", timerSec: 60 },
+    players: { [uid]: { name: myName, joinedAt: Date.now() } }
+  });
+  attachRoomListeners();
+};
+
+document.getElementById("btn-join").onclick = async () => {
+  if (!uid) return showBanner("Connecting to Firebase… try again in a second.");
+  myName = (document.getElementById("input-name").value.trim() || "Player").slice(0, 16);
+  const code = document.getElementById("input-code").value.trim().toUpperCase();
+  if (code.length !== 4) return showBanner("Enter a 4-letter room code.");
+  const snap = await db.ref(`rooms/${code}`).once("value");
+  if (!snap.exists()) return showBanner("Room not found.");
+  roomCode = code;
+  roomRef = db.ref(`rooms/${code}`);
+  await roomRef.child(`players/${uid}`).set({ name: myName, joinedAt: Date.now() });
+  attachRoomListeners();
+};
+
+document.getElementById("btn-leave-lobby").onclick = async () => {
+  if (roomRef && uid) {
+    await roomRef.child(`players/${uid}`).remove();
+    roomRef.off();
+  }
+  roomRef = null; roomCode = null; roomData = null;
+  resetDrawingTools();
+  showScreen("screen-home");
+};
+
+document.getElementById("select-difficulty").onchange = (e) => {
+  if (roomRef && roomData?.hostId === uid) roomRef.child("settings/difficulty").set(e.target.value);
+};
+document.getElementById("select-timer").onchange = (e) => {
+  if (roomRef && roomData?.hostId === uid) roomRef.child("settings/timerSec").set(parseInt(e.target.value, 10));
+};
+
+document.getElementById("btn-start-game").onclick = async () => {
+  if (!roomData || roomData.hostId !== uid) return;
+  const playerIds = Object.keys(roomData.players || {});
+  if (playerIds.length < 2) return showBanner("Need at least 2 players to start.");
+  const order = shuffle(playerIds);
+  const timerSec = roomData.settings?.timerSec || 60;
+  const newRoundId = (roomData.roundId || 0) + 1;
+
+  // Reset prompts/books and set fresh roundId so every client (including host) draws fresh prompt cards
+  await roomRef.update({
+    phase: "prompt",
+    roundId: newRoundId,
+    order,
+    step: 0,
+    roundEndsAt: Date.now() + timerSec * 1000,
+    books: null,
+    submissions: null,
+    reveal: { presenterIdx: 0, step: 0, finished: false }
+  });
+};
+
+document.getElementById("btn-reroll").onclick = () => {
+  if (localSubmitted) return;
+  localPromptChoices = drawChoices(roomData?.settings?.difficulty || "mixed");
+  renderPromptChoices();
+};
+
+function renderPromptChoices() {
+  const box = document.getElementById("prompt-choices");
+  box.innerHTML = "";
+  localPromptChoices.forEach(word => {
+    const btn = document.createElement("button");
+    btn.className = "w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-sky-500 hover:text-slate-950 border border-slate-600 font-bold text-left transition";
+    btn.textContent = word;
+    btn.onclick = () => submitPrompt(word);
+    box.appendChild(btn);
+  });
+}
+
+async function submitPrompt(word) {
+  if (localSubmitted || !roomRef) return;
+  localSubmitted = true;
+  document.getElementById("prompt-locked-msg").classList.remove("hidden");
+  document.getElementById("btn-reroll").disabled = true;
+  await roomRef.child(`books/${uid}/entries/0`).set({ type: "word", authorId: uid, value: word });
+  await roomRef.child(`submissions/${uid}`).set(true);
+}
+
+document.getElementById("btn-draw-done").onclick = submitDrawing;
+async function submitDrawing() {
+  if (localSubmitted || !roomRef || !roomData) return;
+  localSubmitted = true;
+  document.getElementById("draw-lock-overlay").classList.remove("hidden");
+  const { bookOwnerId, step } = getMyAssignment();
+  await roomRef.child(`books/${bookOwnerId}/entries/${step}`).set({
+    type: "drawing",
+    authorId: uid,
+    value: strokes
+  });
+  await roomRef.child(`submissions/${uid}`).set(true);
+}
+
+document.getElementById("btn-guess-done").onclick = submitGuess;
+async function submitGuess() {
+  if (localSubmitted || !roomRef || !roomData) return;
+  localSubmitted = true;
+  const val = document.getElementById("input-guess").value.trim() || "(no guess)";
+  document.getElementById("guess-locked-msg").classList.remove("hidden");
+  const { bookOwnerId, step } = getMyAssignment();
+  await roomRef.child(`books/${bookOwnerId}/entries/${step}`).set({
+    type: "word",
+    authorId: uid,
+    value: val
+  });
+  await roomRef.child(`submissions/${uid}`).set(true);
+}
+
+function getMyAssignment() {
+  const order = roomData.order || [];
+  const step = roomData.step || 0;
+  const myIdx = order.indexOf(uid);
+  const n = order.length;
+  const ownerIdx = (myIdx - step + n * 100) % n;
+  return { bookOwnerId: order[ownerIdx], step };
+}
+
+// === REVEAL CONTROLS ===
+document.getElementById("btn-rev-prev").onclick = () => {
+  const r = roomData?.reveal || {};
+  if (r.step > 0) roomRef.child("reveal/step").set(r.step - 1);
+};
+document.getElementById("btn-rev-next").onclick = () => {
+  const r = roomData?.reveal || {};
+  const maxStep = (roomData.order?.length || 1) - 1;
+  if (r.step < maxStep) roomRef.child("reveal/step").set(r.step + 1);
+};
+document.getElementById("btn-rev-finish").onclick = () => {
+  const r = roomData?.reveal || {};
+  const total = roomData.order?.length || 1;
+  if (r.presenterIdx + 1 < total) {
+    roomRef.child("reveal").set({ presenterIdx: r.presenterIdx + 1, step: 0, finished: false });
+  } else {
+    roomRef.child("reveal/finished").set(true);
+  }
+};
+document.getElementById("btn-host-skip").onclick = () => document.getElementById("btn-rev-finish").click();
+
+document.getElementById("btn-aud-prev").onclick = () => {
+  const live = roomData?.reveal?.step || 0;
+  const cur = audienceStep === null ? live : audienceStep;
+  audienceStep = Math.max(0, cur - 1);
+  renderReveal();
+};
+document.getElementById("btn-aud-next").onclick = () => {
+  const live = roomData?.reveal?.step || 0;
+  const cur = audienceStep === null ? live : audienceStep;
+  if (cur + 1 >= live) audienceStep = null;
+  else audienceStep = cur + 1;
+  renderReveal();
+};
+document.getElementById("btn-aud-live").onclick = () => {
+  audienceStep = null;
+  renderReveal();
+};
+
+document.getElementById("btn-host-replay").onclick = async () => {
+  if (!roomRef || roomData?.hostId !== uid) return;
+  resetDrawingTools();
+  await roomRef.update({
+    phase: "lobby",
+    books: null,
+    submissions: null,
+    step: 0,
+    reveal: null
+  });
+};
+
+// === ROOM LISTENER & STATE MACHINE ===
+let lastPhaseKey = "";
+
+function attachRoomListeners() {
+  roomRef.on("value", (snap) => {
+    const data = snap.val();
+    if (!data) return;
+    roomData = data;
+
+    // Auto-join check if we were in lobby
+    if (data.phase === "lobby") {
+      resetDrawingTools();
+      localSubmitted = false;
+      localPromptSeed = null;
+      audienceStep = null;
+      renderLobby();
+      showScreen("screen-lobby");
+      clearInterval(timerInterval);
+      lastPhaseKey = "lobby";
+      return;
+    }
+
+    const phaseKey = `${data.roundId}_${data.phase}_${data.step}`;
+    if (phaseKey !== lastPhaseKey) {
+      lastPhaseKey = phaseKey;
+      localSubmitted = false;
+      lastBeepSec = null;
+
+      if (data.phase === "prompt") {
+        // Fresh prompt card generated immediately for everyone including host
+        localPromptSeed = data.roundId;
+        localPromptChoices = drawChoices(data.settings?.difficulty || "mixed");
+        document.getElementById("prompt-locked-msg").classList.add("hidden");
+        document.getElementById("btn-reroll").disabled = false;
+        renderPromptChoices();
+        showScreen("screen-prompt");
+      } else if (data.phase === "transition") {
+        showScreen("screen-transition");
+      } else if (data.phase === "play") {
+        const { bookOwnerId, step } = getMyAssignment();
+        const prevEntry = data.books?.[bookOwnerId]?.entries?.[step - 1];
+        if (step % 2 === 1) {
+          // Drawing turn
+          resetDrawingTools();
+          strokes = [];
+          document.getElementById("draw-lock-overlay").classList.add("hidden");
+          document.getElementById("draw-target-word").textContent = prevEntry?.value || "Surprise!";
+          showScreen("screen-draw");
+          renderStrokes(drawCtx, drawCanvas.width, drawCanvas.height, strokes);
         } else {
-          el.classList.add("hidden");
-          el.classList.remove("flex");
-        }
-      });
-      if (name === "draw") requestAnimationFrame(() => renderCanvasStrokes($("drawCanvas"), strokes));
-      if (name === "guess") requestAnimationFrame(() => renderGuessCanvas());
-      if (name === "reveal") requestAnimationFrame(() => renderRevealUI());
-    }
-
-    function showToast(msg, duration = 2800) {
-      const el = $("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.add("hidden"), duration);
-    }
-
-    // =========================================================================
-    // 4. WEB AUDIO WARNING BEEPS
-    // =========================================================================
-    function unlockAudio() {
-      if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
-    }
-
-    function playBeep(freq = 880, duration = 0.09, volume = 0.08) {
-      if (!soundEnabled || !audioCtx) return;
-      try {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.value = volume;
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-        osc.stop(audioCtx.currentTime + duration + 0.02);
-      } catch (_) {}
-    }
-
-    // =========================================================================
-    // 5. VECTOR CANVAS RENDERING (Partial Erasing with destination-out)
-    // =========================================================================
-    function resizeCanvasToDisplay(canvas) {
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return false;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.round(rect.width * dpr);
-      const targetH = Math.round(rect.height * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      return true;
-    }
-
-    function renderCanvasStrokes(canvas, strokeList) {
-      if (!canvas) return;
-      if (!resizeCanvasToDisplay(canvas)) return;
-      const ctx = canvas.getContext("2d");
-      const w = canvas.width;
-      const h = canvas.height;
-      // Clear to transparent so CSS white background shows through, enabling destination-out erasing
-      ctx.clearRect(0, 0, w, h);
-
-      if (!Array.isArray(strokeList) || strokeList.length === 0) return;
-
-      const scaleFactor = w / 400; // consistent relative line thickness across devices
-
-      for (const s of strokeList) {
-        if (!s || !Array.isArray(s.points) || s.points.length === 0) continue;
-        ctx.save();
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = Math.max(1.5, (s.width || 4) * scaleFactor);
-
-        if (s.mode === "erase" || s.color === "eraser") {
-          ctx.globalCompositeOperation = "destination-out";
-          ctx.strokeStyle = "rgba(0,0,0,1)";
-          ctx.fillStyle = "rgba(0,0,0,1)";
-        } else {
-          ctx.globalCompositeOperation = "source-over";
-          ctx.strokeStyle = s.color || "#111827";
-          ctx.fillStyle = s.color || "#111827";
-        }
-
-        if (s.points.length === 1) {
-          const [px, py] = s.points[0];
-          ctx.beginPath();
-          ctx.arc(px * w, py * h, ctx.lineWidth / 2, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(s.points[0][0] * w, s.points[0][1] * h);
-          for (let i = 1; i < s.points.length; i++) {
-            const pt = s.points[i];
-            ctx.lineTo(pt[0] * w, pt[1] * h);
-          }
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
-
-    function getNormalizedPoint(canvas, evt) {
-      const rect = canvas.getBoundingClientRect();
-      const x = Math.min(1, Math.max(0, (evt.clientX - rect.left) / rect.width));
-      const y = Math.min(1, Math.max(0, (evt.clientY - rect.top) / rect.height));
-      return [Number(x.toFixed(4)), Number(y.toFixed(4))];
-    }
-
-    function setupDrawingCanvasEvents() {
-      const canvas = $("drawCanvas");
-
-      canvas.addEventListener("pointerdown", (e) => {
-        if (drawLocked) return;
-        e.preventDefault();
-        unlockAudio();
-        canvas.setPointerCapture?.(e.pointerId);
-        isDrawing = true;
-        const pressure = e.pointerType === "pen" && e.pressure > 0 ? Math.min(1.6, Math.max(0.5, e.pressure * 1.4)) : 1;
-        const width = Math.round(activeBrushSize * pressure * 10) / 10;
-        activeStroke = {
-          color: activeTool === "erase" ? "eraser" : activeColor,
-          width: activeTool === "erase" ? Math.max(12, width * 2.2) : width,
-          mode: activeTool === "erase" ? "erase" : "draw",
-          points: [getNormalizedPoint(canvas, e)]
-        };
-        strokes.push(activeStroke);
-        renderCanvasStrokes(canvas, strokes);
-      });
-
-      canvas.addEventListener("pointermove", (e) => {
-        if (!isDrawing || !activeStroke || drawLocked) return;
-        e.preventDefault();
-        const pt = getNormalizedPoint(canvas, e);
-        const last = activeStroke.points[activeStroke.points.length - 1];
-        // Tiny distance filter to keep vector payloads super compact
-        const dist = Math.hypot(pt[0] - last[0], pt[1] - last[1]);
-        if (dist > 0.004) {
-          activeStroke.points.push(pt);
-          renderCanvasStrokes(canvas, strokes);
-        }
-      });
-
-      const endStroke = (e) => {
-        if (!isDrawing) return;
-        isDrawing = false;
-        activeStroke = null;
-        try { canvas.releasePointerCapture?.(e.pointerId); } catch (_) {}
-      };
-
-      canvas.addEventListener("pointerup", endStroke);
-      canvas.addEventListener("pointercancel", endStroke);
-      canvas.addEventListener("pointerleave", endStroke);
-
-      window.addEventListener("resize", () => {
-        if (!VIEWS.draw.classList.contains("hidden")) renderCanvasStrokes($("drawCanvas"), strokes);
-        if (!VIEWS.guess.classList.contains("hidden")) renderGuessCanvas();
-        if (!VIEWS.reveal.classList.contains("hidden")) renderRevealUI();
-      });
-    }
-
-    // =========================================================================
-    // 6. HELPERS: CODES, SHUFFLE, PROMPTS, RING MATH
-    // =========================================================================
-    function generateRoomCode() {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // omit I/O for clarity
-      let code = "";
-      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-      return code;
-    }
-
-    function shuffleArray(arr) {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    }
-
-    function pickPromptChoices(difficulty = "Mixed", count = 3) {
-      let pool = [];
-      if (difficulty === "Mixed") {
-        pool = [...WORD_DECK.Easy, ...WORD_DECK.Medium, ...WORD_DECK.Hard];
-      } else {
-        pool = [...(WORD_DECK[difficulty] || WORD_DECK.Easy)];
-      }
-      return shuffleArray(pool).slice(0, count);
-    }
-
-    // For a given player and turn (0..N-1), which book owner's sketchbook do they currently hold?
-    function getBookOwnerForTurn(ringOrder, playerId, turnIndex) {
-      const n = ringOrder.length;
-      const myIdx = ringOrder.indexOf(playerId);
-      if (myIdx === -1 || n === 0) return null;
-      // Strict ring handoff: originator holds turn 0, then passes to (idx + 1) % N each turn
-      const ownerIdx = (myIdx - turnIndex % n + n) % n;
-      return ringOrder[ownerIdx];
-    }
-
-    function getShareUrl(code) {
-      return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
-    }
-
-    function renderQrCode(code) {
-      const container = $("qrcodeContainer");
-      container.innerHTML = "";
-      const url = getShareUrl(code);
-      $("lobbyShareUrl").textContent = url;
-      if (typeof QRCode !== "undefined") {
-        new QRCode(container, {
-          text: url,
-          width: 144,
-          height: 144,
-          colorDark: "#0f172a",
-          colorLight: "#ffffff",
-          correctLevel: QRCode.CorrectLevel.M
-        });
-      } else {
-        container.innerHTML = `<div class="text-xs text-slate-400 text-center p-2">QR unavailable<br/>Use code ${code}</div>`;
-      }
-    }
-
-    // =========================================================================
-    // 7. FIREBASE INIT & ROOM ACTIONS
-    // =========================================================================
-    async function initFirebase() {
-      if (!isFirebaseConfigured) {
-        $("demoBanner").classList.remove("hidden");
-        return false;
-      }
-      try {
-        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-        auth = firebase.auth();
-        db = firebase.database();
-        const cred = await auth.signInAnonymously();
-        currentUserId = cred.user.uid;
-        return true;
-      } catch (err) {
-        console.error("Firebase init failed:", err);
-        showToast("Could not connect to Firebase. Check your config & Anonymous Auth.");
-        $("demoBanner").classList.remove("hidden");
-        return false;
-      }
-    }
-
-    function ensureName() {
-      const name = $("inputPlayerName").value.trim();
-      if (!name) {
-        showToast("Please enter your name first!");
-        $("inputPlayerName").focus();
-        return null;
-      }
-      try { localStorage.setItem("lit_player_name", name); } catch (_) {}
-      return name;
-    }
-
-    async function createRoom() {
-      unlockAudio();
-      const name = ensureName();
-      if (!name) return;
-      if (!db || !currentUserId) {
-        showToast("Configure FIREBASE_CONFIG in index.html to create a live room.");
-        $("modalSetup").classList.remove("hidden");
-        return;
-      }
-
-      const code = generateRoomCode();
-      currentRoomCode = code;
-      roomRef = db.ref(`rooms/${code}`);
-
-      await roomRef.set({
-        meta: {
-          hostId: currentUserId,
-          status: "lobby",
-          difficulty: "Medium",
-          timerSeconds: 60,
-          turnIndex: 0,
-          turnEndsAt: 0,
-          revealBookIdx: 0,
-          revealStep: 0,
-          createdAt: firebase.database.ServerValue.TIMESTAMP
-        },
-        players: {
-          [currentUserId]: {
-            name,
-            joined: true,
-            isHost: true,
-            joinedAt: firebase.database.ServerValue.TIMESTAMP
-          }
-        }
-      });
-
-      attachRoomListener(code);
-    }
-
-    async function joinRoom(codeRaw) {
-      unlockAudio();
-      const name = ensureName();
-      if (!name) return;
-      const code = (codeRaw || $("inputJoinCode").value).trim().toUpperCase();
-      if (code.length !== 4) {
-        showToast("Enter a 4-letter room code.");
-        return;
-      }
-      if (!db || !currentUserId) {
-        showToast("Configure FIREBASE_CONFIG in index.html to join a live room.");
-        $("modalSetup").classList.remove("hidden");
-        return;
-      }
-
-      const snap = await db.ref(`rooms/${code}/meta`).once("value");
-      if (!snap.exists()) {
-        showToast(`Room ${code} not found.`);
-        return;
-      }
-
-      currentRoomCode = code;
-      roomRef = db.ref(`rooms/${code}`);
-
-      const meta = snap.val();
-      await roomRef.child(`players/${currentUserId}`).set({
-        name,
-        joined: true,
-        isHost: meta.hostId === currentUserId,
-        joinedAt: firebase.database.ServerValue.TIMESTAMP
-      });
-
-      attachRoomListener(code);
-    }
-
-    function attachRoomListener(code) {
-      $("roomBadge").textContent = code;
-      $("roomBadge").classList.remove("hidden");
-      $("lobbyRoomCode").textContent = code;
-      renderQrCode(code);
-
-      if (roomRef) roomRef.off();
-      roomRef = db.ref(`rooms/${code}`);
-      roomRef.on("value", (snap) => {
-        if (!snap.exists()) {
-          showToast("Room closed.");
-          showView("home");
-          return;
-        }
-        roomData = snap.val();
-        syncUiWithRoomState();
-      }, (err) => {
-        console.error(err);
-        showToast("Sync error. Check Firebase Database Rules.");
-      });
-    }
-
-    // =========================================================================
-    // 8. STATE SYNCHRONIZATION & UI UPDATES
-    // =========================================================================
-    function getJoinedPlayers() {
-      const playersObj = roomData?.players || {};
-      return Object.entries(playersObj)
-        .filter(([, p]) => p && p.joined !== false)
-        .map(([id, p]) => ({ id, ...p }));
-    }
-
-    function isHost() {
-      return roomData?.meta?.hostId === currentUserId;
-    }
-
-    function syncUiWithRoomState() {
-      if (!roomData || !roomData.meta) return;
-      const meta = roomData.meta;
-      const status = meta.status;
-      const turnIndex = meta.turnIndex || 0;
-      const ringOrder = roomData.ringOrder || [];
-
-      // Stop countdown if status changed away from active turn
-      if (!["prompt", "draw", "guess"].includes(status)) {
-        stopTimer();
-      }
-
-      // Detect turn transition to show brief "Transferring sketchbook..." animation
-      const isActiveStep = ["draw", "guess"].includes(status);
-      if (isActiveStep && (status !== lastObservedPhase || turnIndex !== lastObservedTurn)) {
-        const wasGameActive = lastObservedPhase !== null && ["prompt", "draw", "guess"].includes(lastObservedPhase);
-        lastObservedPhase = status;
-        lastObservedTurn = turnIndex;
-        submittedTurnKey = null;
-        drawLocked = false;
-
-        if (wasGameActive) {
-          $("transferSubtext").textContent = status === "draw"
-            ? "New sketchbook incoming — get ready to draw!"
-            : "New sketchbook incoming — get ready to guess!";
-          showView("transfer");
-          clearTimeout(transferTimeout);
-          transferTimeout = setTimeout(() => {
-            if (roomData?.meta?.status === "draw") enterDrawView();
-            else if (roomData?.meta?.status === "guess") enterGuessView();
-          }, 2200);
-          return;
-        }
-      } else {
-        lastObservedPhase = status;
-        lastObservedTurn = turnIndex;
-      }
-
-      if (status === "lobby") {
-        renderLobby();
-        showView("lobby");
-      } else if (status === "prompt") {
-        renderPromptView();
-        showView("prompt");
-      } else if (status === "draw") {
-        // Keep waiting counts updated without wiping active strokes
-        if (VIEWS.draw.classList.contains("hidden")) {
-          enterDrawView();
-        } else {
-          updateDrawCounts();
-        }
-        startCountdown(meta.turnEndsAt, $("drawTimerBadge"), () => submitDrawing(true));
-      } else if (status === "guess") {
-        if (VIEWS.guess.classList.contains("hidden")) {
-          enterGuessView();
-        } else {
-          updateGuessCounts();
-        }
-        startCountdown(meta.turnEndsAt, $("guessTimerBadge"), () => submitGuess(true));
-      } else if (status === "reveal") {
-        renderRevealUI();
-        showView("reveal");
-      } else if (status === "summary") {
-        $("btnReplayGame").classList.toggle("hidden", !isHost());
-        $("replayWaitNote").classList.toggle("hidden", isHost());
-        showView("summary");
-      }
-
-      // Host automatically advances when all joined players have submitted
-      if (isHost() && ["prompt", "draw", "guess"].includes(status)) {
-        maybeAutoAdvanceTurn(ringOrder, status, turnIndex);
-      }
-    }
-
-    function renderLobby() {
-      const meta = roomData.meta;
-      const joined = getJoinedPlayers();
-      const myPlayer = roomData.players?.[currentUserId];
-      const amJoined = myPlayer && myPlayer.joined !== false;
-
-      $("lobbyPlayerCount").textContent = joined.length;
-      $("lobbyPlayersList").innerHTML = joined.map((p) => `
-        <div class="px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-2">
-          <div class="w-7 h-7 rounded-full ${p.id === meta.hostId ? "bg-indigo-600" : "bg-pink-500"} text-white text-xs font-bold flex items-center justify-center shrink-0">
-            ${escapeHtml(p.name.charAt(0).toUpperCase())}
-          </div>
-          <span class="font-semibold text-sm truncate">${escapeHtml(p.name)}</span>
-          ${p.id === meta.hostId ? '<span class="ml-auto text-[10px] font-bold text-indigo-600">HOST</span>' : ""}
-        </div>
-      `).join("");
-
-      // Highlight settings
-      document.querySelectorAll(".diff-btn").forEach((b) => {
-        const active = b.dataset.diff === meta.difficulty;
-        b.classList.toggle("border-indigo-600", active);
-        b.classList.toggle("bg-indigo-50", active);
-        b.classList.toggle("text-indigo-700", active);
-        b.disabled = !isHost();
-      });
-      document.querySelectorAll(".timer-btn").forEach((b) => {
-        const active = Number(b.dataset.timer) === Number(meta.timerSeconds);
-        b.classList.toggle("border-indigo-600", active);
-        b.classList.toggle("bg-indigo-50", active);
-        b.classList.toggle("text-indigo-700", active);
-        b.disabled = !isHost();
-      });
-
-      $("settingsRoleLabel").textContent = isHost() ? "You are Host" : "Host Only";
-      $("rejoinCard").classList.toggle("hidden", amJoined);
-      $("lobbyHostActions").classList.toggle("hidden", !isHost());
-      $("lobbyHostActions").classList.toggle("flex", isHost());
-      $("lobbyGuestWaiting").classList.toggle("hidden", isHost() || !amJoined);
-
-      const canStart = joined.length >= 2;
-      $("btnStartGame").disabled = !canStart;
-      $("startGameHint").textContent = joined.length >= 3
-        ? `Ready! ${joined.length} players will form a randomized circle.`
-        : "3+ players recommended (you can test with 2 players).";
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
-    }
-
-    // =========================================================================
-    // 9. GAME LOOP: START, PROMPT, DRAW, GUESS, AUTO-ADVANCE
-    // =========================================================================
-    async function startGame() {
-      if (!isHost()) return;
-      const joined = getJoinedPlayers();
-      if (joined.length < 2) {
-        showToast("Need at least 2 players to start.");
-        return;
-      }
-      // Randomize ring order every game!
-      const ringOrder = shuffleArray(joined.map((p) => p.id));
-      const timerSeconds = Number(roomData.meta.timerSeconds) || 60;
-
-      const updates = {
-        ringOrder,
-        books: null,
-        submissions: null,
-        "meta/status": "prompt",
-        "meta/turnIndex": 0,
-        "meta/turnEndsAt": Date.now() + 45 * 1000,
-        "meta/revealBookIdx": 0,
-        "meta/revealStep": 0
-      };
-      await roomRef.update(updates);
-    }
-
-    function renderPromptView() {
-      const meta = roomData.meta;
-      const ringOrder = roomData.ringOrder || [];
-      const subs = roomData.submissions?.["0"] || {};
-      const alreadySubmitted = !!subs[currentUserId];
-
-      if (currentPromptChoices.length === 0) {
-        currentPromptChoices = pickPromptChoices(meta.difficulty, 3);
-      }
-
-      $("promptChoicesList").innerHTML = currentPromptChoices.map((word, idx) => {
-        const selected = selectedPromptText === word;
-        return `
-          <button data-word="${escapeHtml(word)}" class="prompt-choice-btn w-full py-3.5 px-4 rounded-2xl border-2 text-left font-display font-bold text-lg transition btn-pop ${selected ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-300"}">
-            ${idx + 1}. ${escapeHtml(word)}
-          </button>
-        `;
-      }).join("");
-
-      document.querySelectorAll(".prompt-choice-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (alreadySubmitted) return;
-          selectedPromptText = btn.dataset.word;
-          $("btnLockPrompt").disabled = false;
-          renderPromptView();
-        });
-      });
-
-      $("btnLockPrompt").disabled = alreadySubmitted || !selectedPromptText;
-      $("btnLockPrompt").textContent = alreadySubmitted ? "Waiting..." : "Confirm Word";
-      $("btnRerollPrompts").disabled = alreadySubmitted;
-      $("promptSubmittedCount").textContent = `${Object.keys(subs).length} / ${ringOrder.length} players ready`;
-
-      startCountdown(meta.turnEndsAt, $("promptTimerBadge"), () => {
-        if (!alreadySubmitted) {
-          selectedPromptText = selectedPromptText || currentPromptChoices[0] || "Pizza";
-          submitPrompt();
-        }
-      });
-    }
-
-    async function submitPrompt() {
-      const key = "prompt-0";
-      if (submittedTurnKey === key) return;
-      submittedTurnKey = key;
-      const word = selectedPromptText || currentPromptChoices[0] || "Pizza";
-      const authorName = roomData.players?.[currentUserId]?.name || "Player";
-
-      await roomRef.update({
-        [`books/${currentUserId}/0`]: {
-          type: "text",
-          authorId: currentUserId,
-          authorName,
-          content: word
-        },
-        [`submissions/0/${currentUserId}`]: true
-      });
-      $("btnLockPrompt").textContent = "Waiting...";
-      $("btnLockPrompt").disabled = true;
-    }
-
-    function enterDrawView() {
-      const meta = roomData.meta;
-      const turn = meta.turnIndex;
-      const ringOrder = roomData.ringOrder || [];
-      const bookOwner = getBookOwnerForTurn(ringOrder, currentUserId, turn);
-      const prevEntry = roomData.books?.[bookOwner]?.[turn - 1];
-
-      strokes = [];
-      drawLocked = !!(roomData.submissions?.[turn]?.[currentUserId]);
-      $("drawTurnLabel").textContent = `Turn ${turn} of ${ringOrder.length} • Draw This!`;
-      $("drawTargetPrompt").textContent = prevEntry?.content || "Mystery Word";
-      $("drawLockedOverlay").classList.toggle("hidden", !drawLocked);
-      $("btnSubmitDrawing").disabled = drawLocked;
-      updateDrawCounts();
-      showView("draw");
-      renderCanvasStrokes($("drawCanvas"), strokes);
-    }
-
-    function updateDrawCounts() {
-      const turn = roomData.meta.turnIndex;
-      const ringOrder = roomData.ringOrder || [];
-      const count = Object.keys(roomData.submissions?.[turn] || {}).length;
-      $("drawSubmittedCount").textContent = `${count} / ${ringOrder.length} players finished`;
-      $("drawWaitingText").textContent = `${count} / ${ringOrder.length} players finished. Waiting for the rest...`;
-    }
-
-    async function submitDrawing(fromTimer = false) {
-      const turn = roomData.meta.turnIndex;
-      const key = `draw-${turn}`;
-      if (submittedTurnKey === key) return;
-      submittedTurnKey = key;
-      drawLocked = true;
-      $("drawLockedOverlay").classList.remove("hidden");
-      $("btnSubmitDrawing").disabled = true;
-      if (fromTimer) showToast("Time's up! Drawing locked & sent.");
-
-      const ringOrder = roomData.ringOrder || [];
-      const bookOwner = getBookOwnerForTurn(ringOrder, currentUserId, turn);
-      const authorName = roomData.players?.[currentUserId]?.name || "Player";
-
-      await roomRef.update({
-        [`books/${bookOwner}/${turn}`]: {
-          type: "drawing",
-          authorId: currentUserId,
-          authorName,
-          strokes: strokes
-        },
-        [`submissions/${turn}/${currentUserId}`]: true
-      });
-    }
-
-    function enterGuessView() {
-      const turn = roomData.meta.turnIndex;
-      const ringOrder = roomData.ringOrder || [];
-      const alreadySubmitted = !!(roomData.submissions?.[turn]?.[currentUserId]);
-
-      $("guessTurnLabel").textContent = `Turn ${turn} of ${ringOrder.length} • What is this?`;
-      $("inputGuessText").value = "";
-      $("inputGuessText").disabled = alreadySubmitted;
-      $("btnSubmitGuess").disabled = alreadySubmitted;
-      $("btnSubmitGuess").textContent = alreadySubmitted ? "Waiting..." : "Submit";
-      updateGuessCounts();
-      showView("guess");
-      renderGuessCanvas();
-    }
-
-    function renderGuessCanvas() {
-      const turn = roomData.meta.turnIndex;
-      const ringOrder = roomData.ringOrder || [];
-      const bookOwner = getBookOwnerForTurn(ringOrder, currentUserId, turn);
-      const prevEntry = roomData.books?.[bookOwner]?.[turn - 1];
-      renderCanvasStrokes($("guessCanvas"), prevEntry?.strokes || []);
-    }
-
-    function updateGuessCounts() {
-      const turn = roomData.meta.turnIndex;
-      const ringOrder = roomData.ringOrder || [];
-      const count = Object.keys(roomData.submissions?.[turn] || {}).length;
-      $("guessSubmittedCount").textContent = `${count} / ${ringOrder.length} players finished`;
-    }
-
-    async function submitGuess(fromTimer = false) {
-      const turn = roomData.meta.turnIndex;
-      const key = `guess-${turn}`;
-      if (submittedTurnKey === key) return;
-      submittedTurnKey = key;
-
-      const text = $("inputGuessText").value.trim() || "(No guess!)";
-      $("inputGuessText").disabled = true;
-      $("btnSubmitGuess").disabled = true;
-      $("btnSubmitGuess").textContent = "Waiting...";
-      if (fromTimer) showToast("Time's up! Guess submitted.");
-
-      const ringOrder = roomData.ringOrder || [];
-      const bookOwner = getBookOwnerForTurn(ringOrder, currentUserId, turn);
-      const authorName = roomData.players?.[currentUserId]?.name || "Player";
-
-      await roomRef.update({
-        [`books/${bookOwner}/${turn}`]: {
-          type: "text",
-          authorId: currentUserId,
-          authorName,
-          content: text
-        },
-        [`submissions/${turn}/${currentUserId}`]: true
-      });
-    }
-
-    async function maybeAutoAdvanceTurn(ringOrder, status, turnIndex) {
-      if (!ringOrder.length) return;
-      const subs = roomData.submissions?.[turnIndex] || {};
-      if (Object.keys(subs).length < ringOrder.length) return;
-
-      const timerSeconds = Number(roomData.meta.timerSeconds) || 60;
-      const nextTurn = turnIndex + 1;
-
-      if (nextTurn >= ringOrder.length) {
-        // Every player has touched every book -> move to Synced Reveal!
-        await roomRef.update({
-          "meta/status": "reveal",
-          "meta/revealBookIdx": 0,
-          "meta/revealStep": 0
-        });
-      } else {
-        const nextStatus = nextTurn % 2 === 1 ? "draw" : "guess";
-        await roomRef.update({
-          "meta/status": nextStatus,
-          "meta/turnIndex": nextTurn,
-          "meta/turnEndsAt": Date.now() + timerSeconds * 1000
-        });
-      }
-    }
-
-    // =========================================================================
-    // 10. COUNTDOWN TIMER + FINAL 5-SECOND AUDIO BEEPS
-    // =========================================================================
-    function stopTimer() {
-      if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
-      }
-      lastBeepSecond = -1;
-    }
-
-    function startCountdown(endsAtMs, badgeEl, onExpire) {
-      stopTimer();
-      const tick = () => {
-        const left = Math.max(0, Math.ceil((endsAtMs - Date.now()) / 1000));
-        badgeEl.textContent = `${left}s`;
-        if (left <= 5 && left > 0) {
-          badgeEl.classList.add("bg-rose-600", "timer-warn");
-          badgeEl.classList.remove("bg-slate-900");
-          if (left !== lastBeepSecond) {
-            lastBeepSecond = left;
-            playBeep(880, 0.09, 0.09);
-          }
-        } else {
-          badgeEl.classList.remove("bg-rose-600", "timer-warn");
-          badgeEl.classList.add("bg-slate-900");
-        }
-        if (left === 0) {
-          stopTimer();
-          playBeep(520, 0.28, 0.12);
-          onExpire();
-        }
-      };
-      tick();
-      timerInterval = setInterval(tick, 250);
-    }
-
-    // =========================================================================
-    // 11. SYNCED REVEAL / PRESENTER MODE (with Audience Peek-Back)
-    // =========================================================================
-    function renderRevealUI() {
-      const meta = roomData.meta;
-      const ringOrder = roomData.ringOrder || [];
-      const bookIdx = meta.revealBookIdx || 0;
-      const liveStep = meta.revealStep || 0;
-      const bookOwnerId = ringOrder[bookIdx];
-      const bookOwnerName = roomData.players?.[bookOwnerId]?.name || "Player";
-      const bookObj = roomData.books?.[bookOwnerId] || {};
-      const maxStep = Math.max(0, Object.keys(bookObj).length - 1);
-      const amPresenter = bookOwnerId === currentUserId;
-
-      // Sync audience forward when presenter advances or switches book
-      if (localRevealBookIdx !== bookIdx) {
-        localRevealBookIdx = bookIdx;
-        localRevealStep = liveStep;
-        lastLiveStepSeen = liveStep;
-      } else if (amPresenter) {
-        localRevealStep = liveStep;
-        lastLiveStepSeen = liveStep;
-      } else if (liveStep > lastLiveStepSeen) {
-        // Auto-follow presenter forward
-        localRevealStep = liveStep;
-        lastLiveStepSeen = liveStep;
-      }
-
-      const displayStep = Math.min(localRevealStep, liveStep);
-      const entry = bookObj[displayStep];
-      const behindLive = !amPresenter && displayStep < liveStep;
-
-      $("revealBookCounter").textContent = `Book ${bookIdx + 1} / ${ringOrder.length}`;
-      $("revealPresenterTitle").textContent = `${bookOwnerName}'s Sketchbook`;
-      $("revealRolePill").textContent = amPresenter ? "You are Presenting" : "Live Audience";
-      $("revealRolePill").className = amPresenter
-        ? "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700"
-        : "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700";
-
-      $("btnJumpToLive").classList.toggle("hidden", !behindLive);
-      $("revealStepCounter").textContent = `Step ${displayStep + 1} / ${maxStep + 1}`;
-      $("revealStepAuthor").textContent = entry ? `By ${entry.authorName || "Player"}` : "";
-
-      if (entry && entry.type === "drawing") {
-        $("revealTextCard").classList.add("hidden");
-        $("revealCanvasCard").classList.remove("hidden");
-        renderCanvasStrokes($("revealCanvas"), entry.strokes || []);
-      } else {
-        $("revealCanvasCard").classList.add("hidden");
-        $("revealTextCard").classList.remove("hidden");
-        $("revealTextLabel").textContent = displayStep === 0 ? "Original Prompt" : "Guess";
-        $("revealTextContent").textContent = entry?.content || "—";
-      }
-
-      // Prev/Next rules
-      $("btnRevealPrev").disabled = displayStep <= 0;
-      if (amPresenter) {
-        $("btnRevealNext").disabled = liveStep >= maxStep;
-        $("btnRevealNext").textContent = "Reveal Next →";
-      } else {
-        $("btnRevealNext").disabled = displayStep >= liveStep;
-        $("btnRevealNext").textContent = "Next →";
-      }
-
-      $("btnFinishPresenter").classList.toggle("hidden", !(amPresenter && liveStep >= maxStep));
-      $("btnFinishPresenter").textContent = bookIdx + 1 < ringOrder.length
-        ? "Finish & Pass to Next Presenter"
-        : "Finish Reveal & Continue";
-
-      $("hostOverrideWrap").classList.toggle("hidden", !isHost());
-      $("revealAudienceHint").classList.toggle("hidden", amPresenter);
-    }
-
-    async function advancePresenter() {
-      const meta = roomData.meta;
-      const ringOrder = roomData.ringOrder || [];
-      const nextBook = (meta.revealBookIdx || 0) + 1;
-      if (nextBook < ringOrder.length) {
-        await roomRef.update({
-          "meta/revealBookIdx": nextBook,
-          "meta/revealStep": 0
-        });
-      } else {
-        await roomRef.update({ "meta/status": "summary" });
-      }
-    }
-
-    // =========================================================================
-    // 12. REPLAY / NEW ROUND FLOW (Optional Rejoin + New QR Code)
-    // =========================================================================
-    async function triggerReplay() {
-      if (!isHost()) return;
-      const updates = {
-        "meta/status": "lobby",
-        "meta/turnIndex": 0,
-        "meta/revealBookIdx": 0,
-        "meta/revealStep": 0,
-        ringOrder: null,
-        books: null,
-        submissions: null
-      };
-      // Mark everyone except host as not-yet-rejoined so they opt back in
-      const players = roomData.players || {};
-      Object.keys(players).forEach((pid) => {
-        updates[`players/${pid}/joined`] = pid === currentUserId;
-      });
-      currentPromptChoices = [];
-      selectedPromptText = "";
-      await roomRef.update(updates);
-    }
-
-    // =========================================================================
-    // 13. WIRE UP EVENTS
-    // =========================================================================
-    function bindEvents() {
-      // Restore saved name
-      try {
-        const saved = localStorage.getItem("lit_player_name");
-        if (saved) $("inputPlayerName").value = saved;
-      } catch (_) {}
-
-      $("btnCreateRoom").addEventListener("click", createRoom);
-      $("btnJoinRoom").addEventListener("click", () => joinRoom());
-      $("inputJoinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom(); });
-
-      $("btnSoundToggle").addEventListener("click", () => {
-        soundEnabled = !soundEnabled;
-        $("iconSoundOn").classList.toggle("hidden", !soundEnabled);
-        $("iconSoundOff").classList.toggle("hidden", soundEnabled);
-        showToast(soundEnabled ? "Warning beeps ON" : "Warning beeps muted", 1500);
-      });
-
-      $("btnOpenSetupModal").addEventListener("click", () => $("modalSetup").classList.remove("hidden"));
-      $("btnFooterRules").addEventListener("click", () => $("modalSetup").classList.remove("hidden"));
-      $("btnCloseSetupModal").addEventListener("click", () => $("modalSetup").classList.add("hidden"));
-      $("btnDismissSetup").addEventListener("click", () => $("modalSetup").classList.add("hidden"));
-
-      $("btnCopyRules").addEventListener("click", () => {
-        const text = $("rulesCodeBlock").textContent;
-        navigator.clipboard?.writeText(text).then(() => showToast("Rules JSON copied!")).catch(() => showToast("Select & copy rules manually."));
-      });
-
-      $("btnCopyRoomLink").addEventListener("click", () => {
-        const url = getShareUrl(currentRoomCode);
-        navigator.clipboard?.writeText(url).then(() => showToast("Room link copied!")).catch(() => showToast(url));
-      });
-
-      // Lobby Settings
-      document.querySelectorAll(".diff-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (isHost() && roomRef) roomRef.update({ "meta/difficulty": btn.dataset.diff });
-        });
-      });
-      document.querySelectorAll(".timer-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (isHost() && roomRef) roomRef.update({ "meta/timerSeconds": Number(btn.dataset.timer) });
-        });
-      });
-
-      $("btnStartGame").addEventListener("click", startGame);
-
-      $("btnRejoinRound").addEventListener("click", async () => {
-        if (!roomRef || !currentUserId) return;
-        const name = roomData?.players?.[currentUserId]?.name || $("inputPlayerName").value.trim() || "Player";
-        await roomRef.child(`players/${currentUserId}`).update({ name, joined: true });
-        showToast("You're back in!");
-      });
-
-      // Prompt selection
-      $("btnRerollPrompts").addEventListener("click", () => {
-        currentPromptChoices = pickPromptChoices(roomData?.meta?.difficulty || "Mixed", 3);
-        selectedPromptText = "";
-        renderPromptView();
-      });
-      $("btnLockPrompt").addEventListener("click", submitPrompt);
-
-      // Drawing tools
-      document.querySelectorAll(".color-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeTool = "draw";
-          activeColor = btn.dataset.color;
-          document.querySelectorAll(".color-btn").forEach((b) => b.classList.remove("tool-active"));
-          btn.classList.add("tool-active");
-          $("btnToolEraser").classList.remove("tool-active", "bg-indigo-100", "text-indigo-700");
-        });
-      });
-
-      $("btnToolEraser").addEventListener("click", () => {
-        activeTool = "erase";
-        document.querySelectorAll(".color-btn").forEach((b) => b.classList.remove("tool-active"));
-        $("btnToolEraser").classList.add("tool-active", "bg-indigo-100", "text-indigo-700");
-      });
-
-      document.querySelectorAll(".size-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeBrushSize = Number(btn.dataset.size);
-          document.querySelectorAll(".size-btn").forEach((b) => {
-            b.classList.remove("bg-white", "text-slate-800", "shadow-sm");
-            b.classList.add("text-slate-600");
+          // Guessing turn
+          document.getElementById("input-guess").value = "";
+          document.getElementById("guess-locked-msg").classList.add("hidden");
+          showScreen("screen-guess");
+          requestAnimationFrame(() => {
+            const gc = document.getElementById("guess-canvas");
+            const rect = gc.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            gc.width = Math.max(1, Math.floor(rect.width * dpr));
+            gc.height = Math.max(1, Math.floor(rect.height * dpr));
+            renderStrokes(gc.getContext("2d"), gc.width, gc.height, prevEntry?.value || []);
           });
-          btn.classList.add("bg-white", "text-slate-800", "shadow-sm");
-          btn.classList.remove("text-slate-600");
-        });
-      });
-
-      $("btnUndoStroke").addEventListener("click", () => {
-        if (drawLocked || !strokes.length) return;
-        strokes.pop();
-        renderCanvasStrokes($("drawCanvas"), strokes);
-      });
-
-      $("btnClearCanvas").addEventListener("click", () => {
-        if (drawLocked) return;
-        strokes = [];
-        renderCanvasStrokes($("drawCanvas"), strokes);
-      });
-
-      $("btnSubmitDrawing").addEventListener("click", () => submitDrawing(false));
-
-      // Guessing
-      $("btnSubmitGuess").addEventListener("click", () => submitGuess(false));
-      $("inputGuessText").addEventListener("keydown", (e) => { if (e.key === "Enter") submitGuess(false); });
-
-      // Reveal controls
-      $("btnRevealPrev").addEventListener("click", () => {
-        const meta = roomData.meta;
-        const ringOrder = roomData.ringOrder || [];
-        const amPresenter = ringOrder[meta.revealBookIdx || 0] === currentUserId;
-        if (amPresenter) {
-          const prev = Math.max(0, (meta.revealStep || 0) - 1);
-          roomRef.update({ "meta/revealStep": prev });
-        } else {
-          localRevealStep = Math.max(0, localRevealStep - 1);
-          renderRevealUI();
         }
-      });
-
-      $("btnRevealNext").addEventListener("click", () => {
-        const meta = roomData.meta;
-        const ringOrder = roomData.ringOrder || [];
-        const bookOwnerId = ringOrder[meta.revealBookIdx || 0];
-        const amPresenter = bookOwnerId === currentUserId;
-        const maxStep = Math.max(0, Object.keys(roomData.books?.[bookOwnerId] || {}).length - 1);
-
-        if (amPresenter) {
-          const next = Math.min(maxStep, (meta.revealStep || 0) + 1);
-          roomRef.update({ "meta/revealStep": next });
-        } else {
-          localRevealStep = Math.min(meta.revealStep || 0, localRevealStep + 1);
-          renderRevealUI();
-        }
-      });
-
-      $("btnJumpToLive").addEventListener("click", () => {
-        localRevealStep = roomData.meta.revealStep || 0;
-        renderRevealUI();
-      });
-
-      $("btnFinishPresenter").addEventListener("click", advancePresenter);
-      $("btnHostSkipPresenter").addEventListener("click", advancePresenter);
-
-      // Replay
-      $("btnReplayGame").addEventListener("click", triggerReplay);
-
-      setupDrawingCanvasEvents();
+      } else if (data.phase === "reveal") {
+        audienceStep = null;
+        showScreen("screen-reveal");
+      }
     }
 
-    // Boot
-    window.addEventListener("DOMContentLoaded", async () => {
-      bindEvents();
-      await initFirebase();
+    if (data.phase === "reveal") {
+      renderReveal();
+    }
 
-      // Auto-fill room code from ?room=CODE query parameter
-      const params = new URLSearchParams(window.location.search);
-      const urlRoom = params.get("room");
-      if (urlRoom) {
-        $("inputJoinCode").value = urlRoom.trim().toUpperCase().slice(0, 4);
-        showToast(`Ready to join room ${$("inputJoinCode").value}! Enter your name.`);
+    // Host advances phase when all players submitted
+    if (data.hostId === uid && (data.phase === "prompt" || data.phase === "play")) {
+      const order = data.order || [];
+      const subs = Object.keys(data.submissions || {});
+      if (order.length > 0 && subs.length >= order.length) {
+        hostAdvanceRound();
       }
+    }
+
+    startTimerLoop();
+  });
+}
+
+let advancing = false;
+async function hostAdvanceRound() {
+  if (advancing || !roomData || roomData.hostId !== uid) return;
+  advancing = true;
+  const order = roomData.order || [];
+  const nextStep = (roomData.step || 0) + 1;
+  const timerSec = roomData.settings?.timerSec || 60;
+
+  if (nextStep >= order.length) {
+    await roomRef.update({ phase: "reveal", reveal: { presenterIdx: 0, step: 0, finished: false } });
+    advancing = false;
+    return;
+  }
+
+  await roomRef.update({ phase: "transition" });
+  setTimeout(async () => {
+    await roomRef.update({
+      phase: "play",
+      step: nextStep,
+      submissions: null,
+      roundEndsAt: Date.now() + timerSec * 1000
     });
-  </script>
+    advancing = false;
+  }, 1800);
+}
+
+function startTimerLoop() {
+  clearInterval(timerInterval);
+  if (!roomData || (roomData.phase !== "prompt" && roomData.phase !== "play")) return;
+
+  timerInterval = setInterval(() => {
+    if (!roomData?.roundEndsAt) return;
+    const left = Math.max(0, Math.ceil((roomData.roundEndsAt - Date.now()) / 1000));
+    document.getElementById("prompt-timer").textContent = left;
+    document.getElementById("draw-timer").textContent = left;
+    document.getElementById("guess-timer").textContent = left;
+
+    if (left <= 5 && left > 0 && left !== lastBeepSec) {
+      lastBeepSec = left;
+      playBeep(left === 1 ? 1046 : 784, 0.1);
+    }
+
+    if (left === 0) {
+      clearInterval(timerInterval);
+      if (!localSubmitted) {
+        if (roomData.phase === "prompt") {
+          submitPrompt(localPromptChoices[0] || "Banana");
+        } else if (roomData.step % 2 === 1) {
+          submitDrawing();
+        } else {
+          submitGuess();
+        }
+      }
+      if (roomData.hostId === uid) {
+        setTimeout(() => hostAdvanceRound(), 800);
+      }
+    }
+  }, 250);
+}
+
+function renderLobby() {
+  document.getElementById("lobby-room-code").textContent = roomCode;
+  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+  document.getElementById("lobby-share-url").textContent = shareUrl;
+  const qrEl = document.getElementById("qrcode");
+  qrEl.innerHTML = "";
+  new QRCode(qrEl, { text: shareUrl, width: 150, height: 150 });
+
+  const players = Object.entries(roomData.players || {});
+  document.getElementById("lobby-player-count").textContent = players.length;
+  const ul = document.getElementById("lobby-players");
+  ul.innerHTML = "";
+  players.forEach(([id, p]) => {
+    const li = document.createElement("li");
+    li.className = "px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-semibold truncate";
+    li.textContent = p.name + (id === roomData.hostId ? " (Host)" : "");
+    ul.appendChild(li);
+  });
+
+  const isHost = roomData.hostId === uid;
+  document.getElementById("host-controls").classList.toggle("hidden", !isHost);
+  document.getElementById("guest-waiting-msg").classList.toggle("hidden", isHost);
+  if (isHost) {
+    document.getElementById("select-difficulty").value = roomData.settings?.difficulty || "mixed";
+    document.getElementById("select-timer").value = String(roomData.settings?.timerSec || 60);
+  }
+}
+
+function renderReveal() {
+  const r = roomData.reveal || { presenterIdx: 0, step: 0, finished: false };
+  const order = roomData.order || [];
+  const presenterId = order[r.presenterIdx];
+  const isPresenter = presenterId === uid;
+  const isHost = roomData.hostId === uid;
+  const liveStep = r.step || 0;
+  const shownStep = (!isPresenter && audienceStep !== null) ? Math.min(audienceStep, liveStep) : liveStep;
+  const maxStep = Math.max(0, order.length - 1);
+
+  document.getElementById("reveal-presenter-name").textContent = roomData.players?.[presenterId]?.name || "Player";
+  document.getElementById("reveal-step-label").textContent = `Step ${shownStep + 1} / ${maxStep + 1}`;
+  document.getElementById("reveal-live-badge").classList.toggle("hidden", isPresenter || audienceStep === null || shownStep === liveStep);
+
+  const entry = roomData.books?.[presenterId]?.entries?.[shownStep];
+  const authorName = roomData.players?.[entry?.authorId]?.name || "Unknown";
+  document.getElementById("reveal-author").textContent = entry?.type === "drawing"
+    ? `Drawn by ${authorName}`
+    : (shownStep === 0 ? `Started by ${authorName}` : `Guessed by ${authorName}`);
+
+  const textBox = document.getElementById("reveal-text-box");
+  const canvasWrap = document.getElementById("reveal-canvas-wrap");
+  if (!entry || entry.type === "word") {
+    textBox.classList.remove("hidden");
+    canvasWrap.classList.add("hidden");
+    document.getElementById("reveal-text").textContent = entry?.value || "…";
+  } else {
+    textBox.classList.add("hidden");
+    canvasWrap.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      const rc = document.getElementById("reveal-canvas");
+      const rect = canvasWrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      rc.width = Math.max(1, Math.floor(rect.width * dpr));
+      rc.height = Math.max(1, Math.floor(rect.height * dpr));
+      renderStrokes(rc.getContext("2d"), rc.width, rc.height, entry.value || []);
+    });
+  }
+
+  document.getElementById("presenter-controls").classList.toggle("hidden", !isPresenter || r.finished);
+  document.getElementById("audience-controls").classList.toggle("hidden", isPresenter || r.finished);
+  document.getElementById("btn-rev-next").classList.toggle("hidden", liveStep >= maxStep);
+  document.getElementById("btn-rev-finish").classList.toggle("hidden", liveStep < maxStep);
+  document.getElementById("btn-rev-finish").textContent = (r.presenterIdx + 1 < order.length) ? "Finish & Next Presenter" : "End Reveal";
+
+  document.getElementById("reveal-host-bar").classList.toggle("hidden", !isHost);
+  document.getElementById("btn-host-skip").classList.toggle("hidden", r.finished);
+  document.getElementById("btn-host-replay").classList.toggle("hidden", !r.finished);
+}
+</script>
 </body>
 </html>
