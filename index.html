@@ -157,21 +157,19 @@
       <div id="host-controls" class="hidden space-y-3 border-t border-slate-700 pt-3">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Difficulty</label>
+            <label class="block text-xs text-slate-400 mb-1">Prompts</label>
             <select id="select-difficulty" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
-              <option value="mixed">Mixed</option>
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+              <option value="mixed">Mixed (1,000)</option>
+              <option value="easy">Easy (500)</option>
+              <option value="medhard">Medium / Hard (500)</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Timer (sec)</label>
+            <label class="block text-xs text-slate-400 mb-1">Timer</label>
             <select id="select-timer" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm">
-              <option value="45">45s</option>
-              <option value="60" selected>60s</option>
-              <option value="90">90s</option>
-              <option value="120">120s</option>
+              <option value="60" selected>60 sec</option>
+              <option value="120">120 sec</option>
+              <option value="0">Unlimited</option>
             </select>
           </div>
         </div>
@@ -224,7 +222,7 @@
         <span id="draw-target-word" class="font-black text-amber-300 text-xl sm:text-2xl leading-tight truncate block">...</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <span id="draw-timer" class="font-mono text-xl font-black text-sky-400 w-9 text-right">60</span>
+        <span id="draw-timer" class="font-mono text-xl font-black text-sky-400 min-w-[2.25rem] text-right">60</span>
         <button id="btn-draw-done" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
           Done
         </button>
@@ -411,32 +409,106 @@ function saveName(name) {
   } catch (e) {}
 }
 
-// === WORD PROMPT DECK ===
+// === EXPANDED WORD PROMPT DECKS (500 EASY + 500 MEDIUM/HARD, DEDUPLICATED) ===
+function buildPromptDeck(seeds, adjectives, nouns, targetCount) {
+  const seen = new Set();
+  const list = [];
+  const add = (item) => {
+    const clean = item.trim();
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      list.push(clean);
+    }
+  };
+
+  seeds.forEach(add);
+  for (const adj of adjectives) {
+    for (const noun of nouns) {
+      if (list.length >= targetCount) return list;
+      add(`${adj} ${noun}`);
+    }
+  }
+  return list;
+}
+
+const EASY_SEEDS = [
+  "Banana", "Toaster", "Skateboard", "Rainbow", "Snowman", "Pizza", "Penguin", "Balloon",
+  "Sunflowers", "Toothbrush", "Campfire", "Cactus", "Hammer", "Telescope", "Pirate Ship",
+  "Butterfly", "Volcano", "Ice Cream Cone", "Bicycle", "Kangaroo", "Alarm Clock", "Umbrella",
+  "Apple", "Guitar", "Lighthouse", "Octopus", "Cupcake", "Sailboat", "Snowflake", "Crown",
+  "Castle", "Robot", "Anchor", "Sunglasses", "Pineapple", "Owl", "Rocket", "Key",
+  "Frog", "Donut", "Ladder", "Mushroom", "Scissors", "Cowboy Hat", "Pretzel", "Turtle",
+  "Magnet", "Beach Ball", "Candle", "Snail", "Backpack", "Compass", "Flip Flops", "Teapot",
+  "Snowglobe", "Crayon", "Drum", "Feather", "Giraffe", "Helmet", "Igloo", "Jellyfish",
+  "Kite", "Lemon", "Mitten", "Notebook", "Pancake", "Quilt", "Roller Skates", "Seahorse",
+  "Spoon", "Starfish", "Suitcase", "Taco", "Teddy Bear", "Train", "Trophy", "Waffle",
+  "Whale", "Windmill", "Yo-Yo", "Zebra", "Acorn", "Airplane", "Avocado", "Axe",
+  "Barn", "Baseball", "Basket", "Bat", "Bee", "Bell", "Belt", "Bench",
+  "Binoculars", "Birdhouse", "Blanket", "Blender", "Boat", "Book", "Boot", "Bottle",
+  "Bowtie", "Bridge", "Broom", "Bucket", "Bus", "Cake", "Calendar", "Camera",
+  "Carrot", "Cat", "Chair", "Cheese", "Cherry", "Chicken", "Clock", "Cloud",
+  "Coat", "Coconut", "Coffee Mug", "Coin", "Comb", "Cookie", "Corn", "Couch",
+  "Crab", "Crane", "Crocodile", "Cup", "Curtain", "Dagger", "Deer", "Diamond",
+  "Dice", "Dog", "Dolphin", "Door", "Dragonfly", "Duck", "Eagle", "Earphones",
+  "Egg", "Elephant", "Envelope", "Eyeglasses", "Fan", "Fence", "Firetruck", "Fish",
+  "Flag", "Flashlight", "Flower", "Flute", "Football", "Fork", "Fox", "Frying Pan"
+];
+
+const EASY_ADJS = [
+  "Giant", "Tiny", "Happy", "Sleepy", "Shiny", "Fuzzy", "Grumpy", "Bouncy",
+  "Golden", "Frozen", "Striped", "Spotted", "Silly", "Jumbo", "Mini", "Crispy",
+  "Dizzy", "Sparkly", "Fluffy", "Wobbly", "Sunny", "Stormy", "Lucky", "Fancy"
+];
+
+const EASY_NOUNS = [
+  "Apple", "Banana", "Boot", "Box", "Bread", "Brush", "Bucket", "Burger",
+  "Bus", "Button", "Cake", "Camera", "Candle", "Car", "Carrot", "Castle",
+  "Cat", "Chair", "Cheese", "Cloud", "Coin", "Cookie", "Cow", "Crab",
+  "Crown", "Cup", "Dog", "Dolphin", "Donut", "Door", "Dragon", "Drum",
+  "Duck", "Egg", "Elephant", "Fish", "Flag", "Flower", "Fork", "Frog",
+  "Ghost", "Hat", "Heart", "House", "Key", "Kite", "Lamp", "Leaf",
+  "Lion", "Map", "Moon", "Mouse", "Owl", "Panda", "Pencil", "Pig",
+  "Pizza", "Plane", "Robot", "Rocket", "Shoe", "Snake", "Sock", "Star",
+  "Sun", "Sword", "Tree", "Truck", "Turtle", "Umbrella", "Whale", "Worm"
+];
+
+const MEDHARD_SEEDS = [
+  "Sleeping Dinosaur", "Ninja Chef", "Surfing Cat", "Broken Escalator", "Astronaut Gardening",
+  "Haunted Toaster", "Flamingo Taxi", "T-Rex Playing Piano", "Robot Vacuum", "Traffic Jam",
+  "Sandcastle Contest", "Flying Car", "Penguin Waiter", "Spaghetti Tornado", "Ghost Barber",
+  "Alien Tourists", "Clown Car", "Submarine Picnic", "Pillow Fight", "Lawnmower Race",
+  "Pirate Dentist", "Wizard Commute", "Zombie Librarian", "Squirrel Heist", "Viking Karaoke",
+  "Time-Traveling Dog", "Octopus DJ", "Sleepy Dragon", "Deja Vu", "Procrastination",
+  "Awkward Silence", "Monday Morning", "Wi-Fi Outage", "Time Travel Glitch", "Overthinking",
+  "Tax Refund", "Jet Lag", "Plot Twist", "Invisible Fence", "Brain Freeze",
+  "Parallel Universe", "Midnight Snack", "Lost Password", "Autocorrect Fail", "Elevator Music",
+  "Existential Duck", "Expired Coupon", "Nostalgia", "Secondhand Embarrassment", "Sunday Scaries",
+  "Unspoken Rule", "Buyer's Remorse", "Midlife Crisis", "Group Chat Drama", "Battery At 1%",
+  "Sneezing With Eyes Open", "Spoiler Alert", "False Alarm", "Culture Shock", "Déjà Rêvé",
+  "Impulsive Purchase", "Sock Monster", "Blank Stare", "Double Booking", "Lag Spike",
+  "Burnout", "FOMO", "Cliché Ending", "Forbidden Snack", "Bad Hair Day"
+];
+
+const MEDHARD_ADJS = [
+  "Existential", "Awkward", "Haunted", "Time-Traveling", "Overcaffeinated", "Dramatic",
+  "Suspicious", "Cursed", "Retired", "Unemployed", "Dramaturgical", "Passive-Aggressive",
+  "Accidental", "Confused", "VIP", "Broke", "Nocturnal", "Clandestine", "Dramatic",
+  "Intergalactic", "Caffeinated", "Panicked", "Sarcastic", "Corporate", "Dramatic",
+  "Apocalyptic", "Dramatic", "Dramatic", "Suburban", "Dramatic", "Dramatic", "Dramatic"
+];
+
+const MEDHARD_NOUNS = [
+  "Tax Audit", "Commute", "Meeting", "Counselor", "Detour", "Alibi", "Evacuation",
+  "Stand-Off", "Negotiation", "Apology", "Waitlist", "Reception", "Turnover", "Breakthrough",
+  "Interrogation", "Reunion", "Eviction", "Paradox", "Prophecy", "Sabotage", "Audit",
+  "Escapade", "Confession", "Disguise", "Blueprint", "Countdown", "Blackout", "Detention",
+  "Epiphany", "Overtime", "Refund", "Standoff", "Plot Hole", "Climax", "Side Quest"
+];
+
 const PROMPTS = {
-  easy: [
-    "Banana", "Toaster", "Skateboard", "Rainbow", "Snowman", "Pizza", "Penguin", "Balloon",
-    "Sunflowers", "Toothbrush", "Campfire", "Cactus", "Hammer", "Telescope", "Pirate Ship",
-    "Butterfly", "Volcano", "Ice Cream Cone", "Bicycle", "Kangaroo", "Alarm Clock", "Umbrella",
-    "Apple", "Guitar", "Lighthouse", "Octopus", "Cupcake", "Sailboat", "Snowflake", "Crown",
-    "Castle", "Robot", "Anchor", "Sunglasses", "Pineapple", "Owl", "Rocket", "Key",
-    "Frog", "Donut", "Ladder", "Mushroom", "Scissors", "Cowboy Hat", "Pretzel", "Turtle",
-    "Magnet", "Beach Ball", "Candle", "Snail"
-  ],
-  medium: [
-    "Sleeping Dinosaur", "Ninja Chef", "Surfing Cat", "Broken Escalator", "Astronaut Gardening",
-    "Haunted Toaster", "Flamingo Taxi", "T-Rex Playing Piano", "Robot Vacuum", "Traffic Jam",
-    "Sandcastle Contest", "Flying Car", "Penguin Waiter", "Spaghetti Tornado", "Ghost Barber",
-    "Alien Tourists", "Clown Car", "Submarine Picnic", "Pillow Fight", "Lawnmower Race",
-    "Pirate Dentist", "Wizard Commute", "Zombie Librarian", "Squirrel Heist", "Viking Karaoke",
-    "Time-Traveling Dog", "Octopus DJ", "Sleepy Dragon"
-  ],
-  hard: [
-    "Deja Vu", "Procrastination", "Awkward Silence", "Monday Morning", "Wi-Fi Outage",
-    "Time Travel Glitch", "Overthinking", "Tax Refund", "Jet Lag", "Plot Twist",
-    "Invisible Fence", "Brain Freeze", "Parallel Universe", "Midnight Snack", "Lost Password",
-    "Autocorrect Fail", "Elevator Music", "Existential Duck", "Expired Coupon", "Nostalgia",
-    "Secondhand Embarrassment", "Sunday Scaries", "Unspoken Rule", "Buyer's Remorse"
-  ]
+  easy: buildPromptDeck(EASY_SEEDS, EASY_ADJS, EASY_NOUNS, 500),
+  medhard: buildPromptDeck(MEDHARD_SEEDS, MEDHARD_ADJS, MEDHARD_NOUNS, 500)
 };
 
 // === APP STATE ===
@@ -446,7 +518,6 @@ let roomCode = null;
 let roomRef = null;
 let roomData = null;
 let timerInterval = null;
-let lastBeepSec = null;
 let localSubmitted = false;
 let localPromptChoices = [];
 let localPromptSeed = null;
@@ -461,23 +532,6 @@ let isDrawing = false;
 
 // Reveal state
 let audienceStep = null;
-
-// Audio context for countdown warning beeps
-let audioCtx = null;
-function playBeep(freq = 880, dur = 0.08) {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + dur);
-  } catch (e) {}
-}
 
 function showBanner(msg) {
   const b = document.getElementById("status-banner");
@@ -524,13 +578,17 @@ function randomRoomCode() {
 }
 
 function getPromptPool(difficulty) {
-  if (difficulty === "mixed") return [...PROMPTS.easy, ...PROMPTS.medium, ...PROMPTS.hard];
+  if (difficulty === "mixed") return [...PROMPTS.easy, ...PROMPTS.medhard];
   return PROMPTS[difficulty] || PROMPTS.easy;
 }
 
 function drawChoices(difficulty) {
   const pool = shuffle(getPromptPool(difficulty));
   return pool.slice(0, 3);
+}
+
+function isUnlimitedTimer(data) {
+  return !data?.roundEndsAt || Number(data.settings?.timerSec) === 0;
 }
 
 // === CANVAS RENDERING (BOUNDING-BOX AUTO-FIT, NO DISTORTION OR CLIPPING) ===
@@ -824,7 +882,7 @@ document.getElementById("btn-start-game").onclick = async () => {
   const playerIds = Object.keys(roomData.players || {});
   if (playerIds.length < 2) return showBanner("Need at least 2 players to start.");
   const order = shuffle(playerIds);
-  const timerSec = roomData.settings?.timerSec || 60;
+  const timerSec = Number(roomData.settings?.timerSec ?? 60);
   const newRoundId = (roomData.roundId || 0) + 1;
 
   await roomRef.update({
@@ -832,7 +890,7 @@ document.getElementById("btn-start-game").onclick = async () => {
     roundId: newRoundId,
     order,
     step: 0,
-    roundEndsAt: Date.now() + timerSec * 1000,
+    roundEndsAt: timerSec > 0 ? Date.now() + timerSec * 1000 : null,
     books: null,
     submissions: null,
     reveal: { presenterIdx: 0, step: 0, finished: false }
@@ -982,7 +1040,6 @@ function attachRoomListeners() {
     if (phaseKey !== lastPhaseKey) {
       lastPhaseKey = phaseKey;
       localSubmitted = false;
-      lastBeepSec = null;
 
       if (data.phase === "prompt") {
         localPromptSeed = data.roundId;
@@ -1044,7 +1101,7 @@ async function hostAdvanceRound() {
   advancing = true;
   const order = roomData.order || [];
   const nextStep = (roomData.step || 0) + 1;
-  const timerSec = roomData.settings?.timerSec || 60;
+  const timerSec = Number(roomData.settings?.timerSec ?? 60);
 
   if (nextStep >= order.length) {
     await roomRef.update({ phase: "reveal", reveal: { presenterIdx: 0, step: 0, finished: false } });
@@ -1058,7 +1115,7 @@ async function hostAdvanceRound() {
       phase: "play",
       step: nextStep,
       submissions: null,
-      roundEndsAt: Date.now() + timerSec * 1000
+      roundEndsAt: timerSec > 0 ? Date.now() + timerSec * 1000 : null
     });
     advancing = false;
   }, 1800);
@@ -1068,17 +1125,19 @@ function startTimerLoop() {
   clearInterval(timerInterval);
   if (!roomData || (roomData.phase !== "prompt" && roomData.phase !== "play")) return;
 
+  if (isUnlimitedTimer(roomData)) {
+    document.getElementById("prompt-timer").textContent = "∞";
+    document.getElementById("draw-timer").textContent = "∞";
+    document.getElementById("guess-timer").textContent = "∞";
+    return;
+  }
+
   timerInterval = setInterval(() => {
-    if (!roomData?.roundEndsAt) return;
+    if (!roomData?.roundEndsAt || isUnlimitedTimer(roomData)) return;
     const left = Math.max(0, Math.ceil((roomData.roundEndsAt - Date.now()) / 1000));
     document.getElementById("prompt-timer").textContent = left;
     document.getElementById("draw-timer").textContent = left;
     document.getElementById("guess-timer").textContent = left;
-
-    if (left <= 5 && left > 0 && left !== lastBeepSec) {
-      lastBeepSec = left;
-      playBeep(left === 1 ? 1046 : 784, 0.1);
-    }
 
     if (left === 0) {
       clearInterval(timerInterval);
@@ -1122,7 +1181,7 @@ function renderLobby() {
   document.getElementById("guest-waiting-msg").classList.toggle("hidden", isHost);
   if (isHost) {
     document.getElementById("select-difficulty").value = roomData.settings?.difficulty || "mixed";
-    document.getElementById("select-timer").value = String(roomData.settings?.timerSec || 60);
+    document.getElementById("select-timer").value = String(roomData.settings?.timerSec ?? 60);
   }
 }
 
